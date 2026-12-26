@@ -1,0 +1,13 @@
+CREATE DATABASE IF NOT EXISTS smart_product_catalog
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'catalog_app'@'%' IDENTIFIED BY 'Catalog@123456';
+GRANT ALL PRIVILEGES ON smart_product_catalog.* TO 'catalog_app'@'%';
+
+CREATE DATABASE IF NOT EXISTS smart_product_system
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'system_app'@'%' IDENTIFIED BY 'System@123456';
+GRANT ALL PRIVILEGES ON smart_product_system.* TO 'system_app'@'%';
+
+FLUSH PRIVILEGES;
