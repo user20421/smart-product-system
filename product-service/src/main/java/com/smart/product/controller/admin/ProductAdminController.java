@@ -3,6 +3,7 @@ package com.smart.product.controller.admin;
 import com.smart.product.common.api.ApiResponse;
 import com.smart.product.common.api.PageResponse;
 import com.smart.product.controller.admin.request.ProductCreateRequest;
+import com.smart.product.controller.admin.request.ProductStatusRequest;
 import com.smart.product.controller.admin.request.ProductUpdateRequest;
 import com.smart.product.controller.admin.response.ProductResponse;
 import com.smart.product.domain.enums.ProductStatus;
@@ -41,6 +42,22 @@ public class ProductAdminController {
     ) {
         ProductResponse response = productService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
+    }
+
+    @PostMapping("/{id}/on-shelf")
+    public ApiResponse<ProductResponse> onShelf(
+            @PathVariable @Positive(message = "商品ID必须大于0") Long id,
+            @Valid @RequestBody ProductStatusRequest request
+    ) {
+        return ApiResponse.success(productService.onShelf(id, request.version()));
+    }
+
+    @PostMapping("/{id}/off-shelf")
+    public ApiResponse<ProductResponse> offShelf(
+            @PathVariable @Positive(message = "商品ID必须大于0") Long id,
+            @Valid @RequestBody ProductStatusRequest request
+    ) {
+        return ApiResponse.success(productService.offShelf(id, request.version()));
     }
 
     @PutMapping("/{id}")

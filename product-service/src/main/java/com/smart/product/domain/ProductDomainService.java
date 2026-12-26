@@ -65,10 +65,46 @@ public class ProductDomainService {
     }
 
     public void validateEditable(ProductSpuEntity entity) {
-        if (entity.getStatus() != ProductStatus.DRAFT) {
+        if (entity.getStatus() != ProductStatus.DRAFT
+                && entity.getStatus() != ProductStatus.OFF_SHELF) {
             throw new BusinessException(
                     "PRODUCT_NOT_EDITABLE",
-                    "当前商品状态不允许直接编辑",
+                    "仅草稿和已下架商品可以编辑",
+                    HttpStatus.CONFLICT
+            );
+        }
+    }
+
+    public void validateOnShelf(ProductSpuEntity entity, boolean hasEnabledSku) {
+        if (entity.getStatus() != ProductStatus.DRAFT
+                && entity.getStatus() != ProductStatus.OFF_SHELF) {
+            throw new BusinessException(
+                    "PRODUCT_STATUS_CONFLICT",
+                    "仅草稿和已下架商品可以执行上架",
+                    HttpStatus.CONFLICT
+            );
+        }
+        if (entity.getMainImage() == null || entity.getMainImage().isBlank()) {
+            throw new BusinessException(
+                    "PRODUCT_MAIN_IMAGE_REQUIRED",
+                    "商品上架前必须设置主图",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+        if (!hasEnabledSku) {
+            throw new BusinessException(
+                    "PRODUCT_NO_ENABLED_SKU",
+                    "商品上架前至少需要一个启用的SKU",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+    }
+
+    public void validateOffShelf(ProductSpuEntity entity) {
+        if (entity.getStatus() != ProductStatus.ON_SHELF) {
+            throw new BusinessException(
+                    "PRODUCT_STATUS_CONFLICT",
+                    "仅已上架商品可以执行下架",
                     HttpStatus.CONFLICT
             );
         }

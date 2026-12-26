@@ -11,17 +11,21 @@ import com.smart.product.controller.admin.request.ProductUpdateRequest;
 import com.smart.product.controller.admin.response.ProductResponse;
 import com.smart.product.domain.ProductDomainService;
 import com.smart.product.domain.enums.ProductStatus;
+import com.smart.product.domain.enums.SkuStatus;
 import com.smart.product.infrastructure.mapper.BrandMapper;
 import com.smart.product.infrastructure.mapper.CategoryMapper;
+import com.smart.product.infrastructure.mapper.ProductSkuMapper;
 import com.smart.product.infrastructure.mapper.ProductSpuMapper;
 import com.smart.product.infrastructure.po.BrandEntity;
 import com.smart.product.infrastructure.po.CategoryEntity;
+import com.smart.product.infrastructure.po.ProductSkuEntity;
 import com.smart.product.infrastructure.po.ProductSpuEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,17 +36,20 @@ import java.util.stream.Collectors;
 public class ProductService {
 
     private final ProductSpuMapper productSpuMapper;
+    private final ProductSkuMapper productSkuMapper;
     private final CategoryMapper categoryMapper;
     private final BrandMapper brandMapper;
     private final ProductDomainService productDomainService;
 
     public ProductService(
             ProductSpuMapper productSpuMapper,
+            ProductSkuMapper productSkuMapper,
             CategoryMapper categoryMapper,
             BrandMapper brandMapper,
             ProductDomainService productDomainService
     ) {
         this.productSpuMapper = productSpuMapper;
+        this.productSkuMapper = productSkuMapper;
         this.categoryMapper = categoryMapper;
         this.brandMapper = brandMapper;
         this.productDomainService = productDomainService;
@@ -134,6 +141,54 @@ public class ProductService {
                 page.getSize(),
                 page.getPages()
         );
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ProductResponse onShelf(Long id, Integer version) {
+        ProductSpuEntity entity = getRequiredEntity(id);
+        CategoryEntity category = getRequiredCategory(entity.getCategoryId());
+        BrandEntity brand = getRequiredBrand(entity.getBrandId());
+        productDomainService.validateReferences(category, brand);
+
+        boolean hasEnabledSku = productSkuMapper.exists(
+                Wrappers.lambdaQuery(ProductSkuEntity.class)
+                        .eq(ProductSkuEntity::getSpuId, id)
+                        .eq(ProductSkuEntity::getStatus, SkuStatus.ENABLED)
+        );
+        productDomainService.validateOnShelf(entity, hasEnabledSku);
+
+        entity.setStatus(ProductStatus.ON_SHELF);
+        if (entity.getPublishedAt() == null) {
+            entity.setPublishedAt(LocalDateTime.now());
+        }
+        entity.setVersion(version);
+        int affectedRows = productSpuMapper.updateById(entity);
+        if (affectedRows == 0) {
+            throw new BusinessException(
+                    "PRODUCT_VERSION_CONFLICT",
+                    "商品已被其他用户修改，请刷新后重试",
+                    HttpStatus.CONFLICT
+            );
+        }
+        return toResponse(getRequiredEntity(id));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ProductResponse offShelf(Long id, Integer version) {
+        ProductSpuEntity entity = getRequiredEntity(id);
+        productDomainService.validateOffShelf(entity);
+
+        entity.setStatus(ProductStatus.OFF_SHELF);
+        entity.setVersion(version);
+        int affectedRows = productSpuMapper.updateById(entity);
+        if (affectedRows == 0) {
+            throw new BusinessException(
+                    "PRODUCT_VERSION_CONFLICT",
+                    "商品已被其他用户修改，请刷新后重试",
+                    HttpStatus.CONFLICT
+            );
+        }
+        return toResponse(getRequiredEntity(id));
     }
 
     private ProductResponse toResponse(ProductSpuEntity entity) {
