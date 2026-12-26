@@ -1,4 +1,5 @@
 server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8082}
   shutdown: graceful
 
@@ -15,6 +16,7 @@ spring:
     nacos:
       discovery:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        ip: ${NACOS_DISCOVERY_IP:127.0.0.1}
         namespace: ${NACOS_NAMESPACE:}
       config:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}

@@ -33,12 +33,8 @@ public class ProductSearchListener {
         if (!"PRODUCT_UPSERT".equals(event.eventType())) {
             return;
         }
-        Boolean firstConsumption = redisTemplate.opsForValue().setIfAbsent(
-                "search:consumed:" + event.eventId(),
-                "1",
-                Duration.ofDays(7)
-        );
-        if (!Boolean.TRUE.equals(firstConsumption)) {
+        String consumptionKey = "search:consumed:" + event.eventId();
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(consumptionKey))) {
             return;
         }
 
@@ -47,5 +43,6 @@ public class ProductSearchListener {
         } else {
             productSearchService.delete(Long.valueOf(event.aggregateId()));
         }
+        redisTemplate.opsForValue().setIfAbsent(consumptionKey, "1", Duration.ofDays(7));
     }
 }

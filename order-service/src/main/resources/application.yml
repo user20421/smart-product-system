@@ -1,4 +1,5 @@
 server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8087}
   shutdown: graceful
 
@@ -15,6 +16,7 @@ spring:
     nacos:
       discovery:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+        ip: ${NACOS_DISCOVERY_IP:127.0.0.1}
         namespace: ${NACOS_NAMESPACE:}
       config:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
@@ -63,6 +65,11 @@ mybatis-plus:
 
 order:
   payment-timeout: ${ORDER_PAYMENT_TIMEOUT:PT15M}
+  payment-recovery:
+    enabled: ${ORDER_PAYMENT_RECOVERY_ENABLED:true}
+    stale-after: ${ORDER_PAYMENT_RECOVERY_STALE_AFTER:PT1M}
+    scan-delay-ms: ${ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS:60000}
+    batch-size: ${ORDER_PAYMENT_RECOVERY_BATCH_SIZE:100}
   expiration:
     enabled: ${ORDER_EXPIRATION_ENABLED:true}
     scan-delay-ms: ${ORDER_EXPIRATION_SCAN_DELAY_MS:60000}
