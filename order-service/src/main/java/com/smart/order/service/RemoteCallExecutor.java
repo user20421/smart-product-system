@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.common.exception.BusinessException;
 import feign.FeignException;
-import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import com.alibaba.csp.sentinel.slots.block.BlockException;
 import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -32,7 +32,7 @@ public class RemoteCallExecutor {
             if (isTimeout(exception)) {
                 throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
             }
-            if (exception.getCause() instanceof CallNotPermittedException) {
+            if (isBlockException(exception)) {
                 throw new BusinessException(
                         "CIRCUIT_BREAKER_OPEN",
                         serviceName + "暂时不可用，请稍后重试",
@@ -43,13 +43,14 @@ public class RemoteCallExecutor {
                 throw translate(feignException, serviceName);
             }
             throw new BusinessException("REMOTE_SERVICE_UNAVAILABLE", serviceName + "暂时不可用", HttpStatus.SERVICE_UNAVAILABLE);
-        } catch (CallNotPermittedException exception) {
-            throw new BusinessException(
-                    "CIRCUIT_BREAKER_OPEN",
-                    serviceName + "暂时不可用，请稍后重试",
-                    HttpStatus.SERVICE_UNAVAILABLE
-            );
         } catch (RuntimeException exception) {
+            if (isBlockException(exception)) {
+                throw new BusinessException(
+                        "CIRCUIT_BREAKER_OPEN",
+                        serviceName + "暂时不可用，请稍后重试",
+                        HttpStatus.SERVICE_UNAVAILABLE
+                );
+            }
             if (!isTimeout(exception)) {
                 throw exception;
             }
@@ -66,7 +67,7 @@ public class RemoteCallExecutor {
             if (isTimeout(exception)) {
                 throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
             }
-            if (exception.getCause() instanceof CallNotPermittedException) {
+            if (isBlockException(exception)) {
                 throw new BusinessException(
                         "CIRCUIT_BREAKER_OPEN",
                         serviceName + "暂时不可用，请稍后重试",
@@ -77,18 +78,30 @@ public class RemoteCallExecutor {
                 throw translate(feignException, serviceName);
             }
             throw new BusinessException("REMOTE_SERVICE_UNAVAILABLE", serviceName + "暂时不可用", HttpStatus.SERVICE_UNAVAILABLE);
-        } catch (CallNotPermittedException exception) {
-            throw new BusinessException(
-                    "CIRCUIT_BREAKER_OPEN",
-                    serviceName + "暂时不可用，请稍后重试",
-                    HttpStatus.SERVICE_UNAVAILABLE
-            );
         } catch (RuntimeException exception) {
+            if (isBlockException(exception)) {
+                throw new BusinessException(
+                        "CIRCUIT_BREAKER_OPEN",
+                        serviceName + "暂时不可用，请稍后重试",
+                        HttpStatus.SERVICE_UNAVAILABLE
+                );
+            }
             if (!isTimeout(exception)) {
                 throw exception;
             }
             throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
         }
+    }
+
+    private boolean isBlockException(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof BlockException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private boolean isTimeout(Throwable exception) {

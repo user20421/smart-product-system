@@ -1,0 +1,12 @@
+[
+  {
+    "resource": "auth-endpoints",
+    "resourceMode": 1,
+    "grade": 1,
+    "count": 5,
+    "intervalSec": 1,
+    "controlBehavior": 0,
+    "burst": 0,
+    "maxQueueingTimeoutMs": 0
+  }
+]

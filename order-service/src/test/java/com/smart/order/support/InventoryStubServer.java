@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class InventoryStubServer implements AutoCloseable {
 
@@ -26,6 +27,7 @@ public final class InventoryStubServer implements AutoCloseable {
     private final List<InventoryReserveRequest> reserveRequests = new CopyOnWriteArrayList<>();
     private final List<String> releasedOrders = new CopyOnWriteArrayList<>();
     private final List<String> deductionRequests = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean failReservations = new AtomicBoolean();
 
     public InventoryStubServer() {
         try {
@@ -47,6 +49,11 @@ public final class InventoryStubServer implements AutoCloseable {
         reserveRequests.clear();
         releasedOrders.clear();
         deductionRequests.clear();
+        failReservations.set(false);
+    }
+
+    public void setFailReservations(boolean fail) {
+        failReservations.set(fail);
     }
 
     public long reserveCount() {
@@ -105,6 +112,10 @@ public final class InventoryStubServer implements AutoCloseable {
     private void reserve(HttpExchange exchange) throws IOException {
         InventoryReserveRequest request = objectMapper.readValue(exchange.getRequestBody(), InventoryReserveRequest.class);
         reserveRequests.add(request);
+        if (failReservations.get()) {
+            exchange.sendResponseHeaders(503, -1);
+            return;
+        }
         reservations.compute(request.orderNo(), (orderNo, existing) -> {
             List<InventoryReserveRequest> items = existing == null ? new ArrayList<>() : existing;
             for (InventoryReserveRequest item : items) {

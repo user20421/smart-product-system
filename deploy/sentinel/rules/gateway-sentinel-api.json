@@ -1,0 +1,19 @@
+[
+  {
+    "apiName": "auth-endpoints",
+    "predicateItems": [
+      {
+        "pattern": "/api/auth/login",
+        "matchStrategy": 0
+      },
+      {
+        "pattern": "/api/member/auth/login",
+        "matchStrategy": 0
+      },
+      {
+        "pattern": "/api/member/auth/register",
+        "matchStrategy": 0
+      }
+    ]
+  }
+]

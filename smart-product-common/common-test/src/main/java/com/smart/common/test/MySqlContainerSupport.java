@@ -13,6 +13,8 @@ import org.testcontainers.utility.DockerImageName;
         "spring.cloud.nacos.config.enabled=false",
         "spring.cloud.nacos.discovery.enabled=false",
         "spring.cloud.discovery.enabled=false",
+        "spring.cloud.sentinel.enabled=false",
+        "spring.cloud.circuitbreaker.sentinel.enabled=false",
         "spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver",
         "spring.flyway.enabled=true",
         "spring.flyway.locations=classpath:db/migration",

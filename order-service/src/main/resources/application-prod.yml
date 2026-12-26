@@ -12,6 +12,11 @@ spring:
         ip: ${NACOS_DISCOVERY_IP}
       config:
         server-addr: ${NACOS_SERVER_ADDR}
+    sentinel:
+      enabled: ${SENTINEL_ENABLED:true}
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD}
+        client-ip: ${SENTINEL_CLIENT_IP}
   datasource:
     url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT:3306}/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER}
@@ -21,6 +26,12 @@ spring:
     username: ${RABBITMQ_USER}
     password: ${RABBITMQ_PASSWORD}
     virtual-host: ${RABBITMQ_VHOST}
+
+feign:
+  client:
+    config:
+      default:
+        loggerLevel: none
 
 security:
   internal:

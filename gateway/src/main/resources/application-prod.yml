@@ -12,6 +12,18 @@ spring:
         ip: ${NACOS_DISCOVERY_IP}
       config:
         server-addr: ${NACOS_SERVER_ADDR}
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: ${FRONTEND_ORIGINS}
+            allowedMethods: GET,POST,PUT,DELETE,OPTIONS
+            allowedHeaders: Authorization,Content-Type
+    sentinel:
+      enabled: ${SENTINEL_ENABLED:true}
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD}
+        client-ip: ${SENTINEL_CLIENT_IP}
   data:
     redis:
       host: ${REDIS_HOST}

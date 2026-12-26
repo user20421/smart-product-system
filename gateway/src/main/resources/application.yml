@@ -22,6 +22,36 @@ spring:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}
         group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
+    sentinel:
+      enabled: ${SENTINEL_ENABLED:false}
+      eager: true
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_TRANSPORT_PORT:8720}
+        client-ip: ${SENTINEL_CLIENT_IP:127.0.0.1}
+      scg:
+        fallback:
+          mode: response
+          response-status: 429
+          content-type: application/json
+          response-body: '{"code":"RATE_LIMITED","message":"请求过于频繁，请稍后重试","data":null}'
+      datasource:
+        flow:
+          nacos:
+            server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+            namespace: ${NACOS_NAMESPACE:}
+            group-id: SENTINEL_GROUP
+            data-id: gateway-sentinel-flow.json
+            data-type: json
+            rule-type: gw-flow
+        api:
+          nacos:
+            server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+            namespace: ${NACOS_NAMESPACE:}
+            group-id: SENTINEL_GROUP
+            data-id: gateway-sentinel-api.json
+            data-type: json
+            rule-type: gw-api-group
     gateway:
       discovery:
         locator:

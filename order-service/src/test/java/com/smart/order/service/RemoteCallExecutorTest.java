@@ -1,6 +1,7 @@
 package com.smart.order.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.smart.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
@@ -33,5 +34,15 @@ class RemoteCallExecutorTest {
 
         assertEquals(HttpStatus.GATEWAY_TIMEOUT, exception.getStatus());
         assertEquals("REMOTE_TIMEOUT", exception.getCode());
+    }
+
+    @Test
+    void shouldMapSentinelBlockToCircuitOpen() {
+        BusinessException exception = assertThrows(BusinessException.class, () -> executor.run(() -> {
+            throw new NoFallbackAvailableException("blocked", new DegradeException("inventory-service"));
+        }, "库存服务"));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.getStatus());
+        assertEquals("CIRCUIT_BREAKER_OPEN", exception.getCode());
     }
 }
