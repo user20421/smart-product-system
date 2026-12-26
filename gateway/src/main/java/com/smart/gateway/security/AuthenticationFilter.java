@@ -99,6 +99,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     private boolean isPublicRequest(ServerHttpRequest request, String path) {
         return request.getMethod() == HttpMethod.OPTIONS
                 || path.startsWith("/actuator")
+                || path.startsWith("/api/open/")
                 || (LOGIN_PATH.equals(path) && request.getMethod() == HttpMethod.POST);
     }
 

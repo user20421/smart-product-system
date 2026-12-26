@@ -44,6 +44,11 @@ public class ProductAdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response));
     }
 
+    @PostMapping("/reindex")
+    public ApiResponse<Integer> reindexAll() {
+        return ApiResponse.success(productService.reindexAll());
+    }
+
     @PostMapping("/{id}/on-shelf")
     public ApiResponse<ProductResponse> onShelf(
             @PathVariable @Positive(message = "商品ID必须大于0") Long id,

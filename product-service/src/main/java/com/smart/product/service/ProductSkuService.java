@@ -35,19 +35,22 @@ public class ProductSkuService {
     private final ProductSpuMapper productSpuMapper;
     private final ProductDomainService productDomainService;
     private final ProductSkuDomainService productSkuDomainService;
+    private final ProductEventService productEventService;
 
     public ProductSkuService(
             ProductSkuMapper productSkuMapper,
             ProductSkuSpecMapper productSkuSpecMapper,
             ProductSpuMapper productSpuMapper,
             ProductDomainService productDomainService,
-            ProductSkuDomainService productSkuDomainService
+            ProductSkuDomainService productSkuDomainService,
+            ProductEventService productEventService
     ) {
         this.productSkuMapper = productSkuMapper;
         this.productSkuSpecMapper = productSkuSpecMapper;
         this.productSpuMapper = productSpuMapper;
         this.productDomainService = productDomainService;
         this.productSkuDomainService = productSkuDomainService;
+        this.productEventService = productEventService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -79,6 +82,7 @@ public class ProductSkuService {
 
         productSkuMapper.insert(entity);
         insertSpecs(skuId, specs);
+        productEventService.recordProductUpsert(spuId);
         return toResponse(getRequiredSku(skuId));
     }
 
@@ -118,6 +122,7 @@ public class ProductSkuService {
                         .eq(ProductSkuSpecEntity::getSkuId, skuId)
         );
         insertSpecs(skuId, specs);
+        productEventService.recordProductUpsert(entity.getSpuId());
         return toResponse(getRequiredSku(skuId));
     }
 

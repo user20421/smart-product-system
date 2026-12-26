@@ -1,0 +1,185 @@
+package com.smart.search.service;
+
+import com.smart.common.api.PageResponse;
+import com.smart.common.exception.BusinessException;
+import com.smart.search.controller.response.ProductSearchResponse;
+import com.smart.search.infrastructure.elasticsearch.ProductSearchDocument;
+import com.smart.search.infrastructure.elasticsearch.ProductSearchRepository;
+import com.smart.search.infrastructure.elasticsearch.ProductSkuDocument;
+import com.smart.search.infrastructure.elasticsearch.ProductSpecDocument;
+import com.smart.search.infrastructure.messaging.ProductEventMessage;
+import co.elastic.clients.elasticsearch._types.query_dsl.ChildScoreMode;
+import co.elastic.clients.elasticsearch._types.query_dsl.Query;
+import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.data.elasticsearch.core.SearchHit;
+import org.springframework.data.elasticsearch.core.SearchHits;
+import org.springframework.data.elasticsearch.client.elc.NativeQuery;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Service
+public class ProductSearchService {
+
+    private final ProductSearchRepository productSearchRepository;
+    private final ElasticsearchOperations elasticsearchOperations;
+
+    public ProductSearchService(
+            ProductSearchRepository productSearchRepository,
+            ElasticsearchOperations elasticsearchOperations
+    ) {
+        this.productSearchRepository = productSearchRepository;
+        this.elasticsearchOperations = elasticsearchOperations;
+    }
+
+    public PageResponse<ProductSearchResponse> search(
+            long pageNum,
+            long pageSize,
+            String keyword,
+            Long categoryId,
+            Long brandId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String specName,
+            String specValue
+    ) {
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BusinessException("SEARCH_PRICE_INVALID", "最低价格不能高于最高价格", HttpStatus.BAD_REQUEST);
+        }
+        boolean hasSpecName = StringUtils.hasText(specName);
+        boolean hasSpecValue = StringUtils.hasText(specValue);
+        if (hasSpecName != hasSpecValue) {
+            throw new BusinessException(
+                    "SEARCH_SPEC_INVALID",
+                    "规格名称和规格值必须同时提供",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        List<Query> mustQueries = new java.util.ArrayList<>();
+        List<Query> filterQueries = new java.util.ArrayList<>();
+        mustQueries.add(QueryBuilders.term(query -> query.field("status").value("ON_SHELF")));
+        if (StringUtils.hasText(keyword)) {
+            mustQueries.add(QueryBuilders.multiMatch(query -> query
+                    .query(keyword.trim())
+                    .fields("name", "subTitle", "spuNo")));
+        }
+        if (categoryId != null) {
+            filterQueries.add(QueryBuilders.term(query -> query.field("categoryPath").value(categoryId)));
+        }
+        if (brandId != null) {
+            filterQueries.add(QueryBuilders.term(query -> query.field("brandId").value(brandId)));
+        }
+        if (minPrice != null || maxPrice != null) {
+            Query priceRange = QueryBuilders.range(range -> range.number(number -> {
+                var numberQuery = number.field("skus.price");
+                if (minPrice != null) {
+                    numberQuery.gte(minPrice.doubleValue());
+                }
+                if (maxPrice != null) {
+                    numberQuery.lte(maxPrice.doubleValue());
+                }
+                return numberQuery;
+            }));
+            mustQueries.add(QueryBuilders.nested(query -> query
+                    .path("skus")
+                    .query(priceRange)
+                    .scoreMode(ChildScoreMode.Avg)));
+        }
+        if (hasSpecName) {
+            Query specQuery = QueryBuilders.bool(builder -> builder
+                    .must(QueryBuilders.term(query -> query
+                            .field("skus.specs.name").value(specName.trim())))
+                    .must(QueryBuilders.term(query -> query
+                            .field("skus.specs.value").value(specValue.trim()))));
+            mustQueries.add(QueryBuilders.nested(query -> query
+                    .path("skus.specs")
+                    .query(specQuery)
+                    .scoreMode(ChildScoreMode.Avg)));
+        }
+
+        NativeQuery query = NativeQuery.builder()
+                .withQuery(QueryBuilders.bool(builder -> builder.must(mustQueries).filter(filterQueries)))
+                .withPageable(PageRequest.of((int) pageNum - 1, (int) pageSize))
+                .withSort(Sort.by(Sort.Direction.DESC, "updatedAt"))
+                .build();
+        SearchHits<ProductSearchDocument> hits = elasticsearchOperations.search(query, ProductSearchDocument.class);
+        List<ProductSearchResponse> records = hits.getSearchHits().stream()
+                .map(SearchHit::getContent)
+                .map(ProductSearchResponse::fromDocument)
+                .toList();
+        long total = hits.getTotalHits();
+        long pages = pageSize == 0 ? 0 : (total + pageSize - 1) / pageSize;
+        return new PageResponse<>(records, total, pageNum, pageSize, pages);
+    }
+
+    public void upsert(ProductEventMessage.ProductPayload product) {
+        List<ProductSkuDocument> enabledSkus = product.skus().stream()
+                .filter(sku -> "ENABLED".equals(sku.status()))
+                .map(this::toSkuDocument)
+                .toList();
+        if (enabledSkus.isEmpty()) {
+            productSearchRepository.deleteById(product.id());
+            return;
+        }
+
+        BigDecimal minPrice = enabledSkus.stream()
+                .map(ProductSkuDocument::getPrice)
+                .min(BigDecimal::compareTo)
+                .orElseThrow();
+        BigDecimal maxPrice = enabledSkus.stream()
+                .map(ProductSkuDocument::getPrice)
+                .max(BigDecimal::compareTo)
+                .orElseThrow();
+
+        ProductSearchDocument document = new ProductSearchDocument();
+        document.setId(product.id());
+        document.setSpuNo(product.spuNo());
+        document.setName(product.name());
+        document.setSubTitle(product.subTitle());
+        document.setMainImage(product.mainImage());
+        document.setCategoryId(product.categoryId());
+        document.setCategoryName(product.categoryName());
+        document.setCategoryPath(product.categoryPath());
+        document.setBrandId(product.brandId());
+        document.setBrandName(product.brandName());
+        document.setStatus(product.status());
+        document.setMinPrice(minPrice);
+        document.setMaxPrice(maxPrice);
+        document.setPublishedAt(product.publishedAt());
+        document.setUpdatedAt(product.updatedAt());
+        document.setSkus(enabledSkus);
+        productSearchRepository.save(document);
+    }
+
+    public void delete(Long productId) {
+        productSearchRepository.deleteById(productId);
+    }
+
+    private ProductSkuDocument toSkuDocument(ProductEventMessage.SkuPayload sku) {
+        ProductSkuDocument document = new ProductSkuDocument();
+        document.setId(sku.id());
+        document.setSkuNo(sku.skuNo());
+        document.setSkuName(sku.skuName());
+        document.setPrice(sku.price());
+        document.setMarketPrice(sku.marketPrice());
+        document.setBarcode(sku.barcode());
+        document.setImageUrl(sku.imageUrl());
+        document.setStatus(sku.status());
+        document.setSpecs(sku.specs().stream()
+                .map(spec -> {
+                    ProductSpecDocument specDocument = new ProductSpecDocument();
+                    specDocument.setName(spec.name());
+                    specDocument.setValue(spec.value());
+                    return specDocument;
+                })
+                .toList());
+        return document;
+    }
+}

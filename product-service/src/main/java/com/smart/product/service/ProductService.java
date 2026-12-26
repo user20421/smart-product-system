@@ -40,19 +40,22 @@ public class ProductService {
     private final CategoryMapper categoryMapper;
     private final BrandMapper brandMapper;
     private final ProductDomainService productDomainService;
+    private final ProductEventService productEventService;
 
     public ProductService(
             ProductSpuMapper productSpuMapper,
             ProductSkuMapper productSkuMapper,
             CategoryMapper categoryMapper,
             BrandMapper brandMapper,
-            ProductDomainService productDomainService
+            ProductDomainService productDomainService,
+            ProductEventService productEventService
     ) {
         this.productSpuMapper = productSpuMapper;
         this.productSkuMapper = productSkuMapper;
         this.categoryMapper = categoryMapper;
         this.brandMapper = brandMapper;
         this.productDomainService = productDomainService;
+        this.productEventService = productEventService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -74,6 +77,7 @@ public class ProductService {
         );
         ensureUniqueName(entity.getBrandId(), name, null);
         productSpuMapper.insert(entity);
+        productEventService.recordProductUpsert(id);
         return toResponse(getRequiredEntity(id));
     }
 
@@ -104,6 +108,7 @@ public class ProductService {
                     HttpStatus.CONFLICT
             );
         }
+        productEventService.recordProductUpsert(id);
         return toResponse(getRequiredEntity(id));
     }
 
@@ -170,6 +175,7 @@ public class ProductService {
                     HttpStatus.CONFLICT
             );
         }
+        productEventService.recordProductUpsert(id);
         return toResponse(getRequiredEntity(id));
     }
 
@@ -188,7 +194,13 @@ public class ProductService {
                     HttpStatus.CONFLICT
             );
         }
+        productEventService.recordProductUpsert(id);
         return toResponse(getRequiredEntity(id));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public int reindexAll() {
+        return productEventService.recordAllProducts();
     }
 
     private ProductResponse toResponse(ProductSpuEntity entity) {
