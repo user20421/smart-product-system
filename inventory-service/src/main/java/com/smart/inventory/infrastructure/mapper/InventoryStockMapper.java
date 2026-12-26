@@ -92,4 +92,22 @@ public interface InventoryStockMapper extends BaseMapper<InventoryStockEntity> {
             @Param("quantity") Long quantity,
             @Param("memberId") Long memberId
     );
+
+    @Update("""
+            UPDATE inventory_stock
+            SET locked_qty = locked_qty - #{quantity},
+                version = version + 1,
+                updated_at = NOW(6),
+                updated_by = #{memberId}
+            WHERE warehouse_id = #{warehouseId}
+              AND sku_id = #{skuId}
+              AND locked_qty >= #{quantity}
+              AND deleted = 0
+            """)
+    int deductLockedStock(
+            @Param("warehouseId") Long warehouseId,
+            @Param("skuId") Long skuId,
+            @Param("quantity") Long quantity,
+            @Param("memberId") Long memberId
+    );
 }

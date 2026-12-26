@@ -86,14 +86,10 @@ public class InventoryReservationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void release(String orderNo) {
-        List<InventoryFlowEntity> reservations = inventoryFlowMapper.selectList(
-                Wrappers.lambdaQuery(InventoryFlowEntity.class)
-                        .eq(InventoryFlowEntity::getBizType, ORDER_BIZ_TYPE)
-                        .eq(InventoryFlowEntity::getOperationType, InventoryOperationType.RESERVE)
-                        .eq(InventoryFlowEntity::getRemark, orderNo)
-                        .orderByAsc(InventoryFlowEntity::getId)
-        );
-        for (InventoryFlowEntity reservation : reservations) {
+        for (InventoryFlowEntity reservation : getReservations(orderNo)) {
+            if (getFlow(requestNo(orderNo, reservation.getSkuId(), "D")) != null) {
+                continue;
+            }
             long quantity = -reservation.getChangeQty();
             String requestNo = requestNo(orderNo, reservation.getSkuId(), "L");
             InventoryFlowEntity existing = getFlow(requestNo);
@@ -131,6 +127,63 @@ public class InventoryReservationService {
         }
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public void deduct(String orderNo) {
+        for (InventoryFlowEntity reservation : getReservations(orderNo)) {
+            long quantity = -reservation.getChangeQty();
+            if (getFlow(requestNo(orderNo, reservation.getSkuId(), "L")) != null) {
+                throw new BusinessException(
+                        "INVENTORY_RESERVATION_RELEASED",
+                        "订单库存已释放，不能执行扣减",
+                        HttpStatus.CONFLICT
+                );
+            }
+            String requestNo = requestNo(orderNo, reservation.getSkuId(), "D");
+            InventoryFlowEntity existing = getFlow(requestNo);
+            if (existing != null) {
+                inventoryDomainService.validateReplay(
+                        existing,
+                        reservation.getWarehouseId(),
+                        reservation.getSkuId(),
+                        quantity,
+                        InventoryOperationType.DEDUCT
+                );
+                continue;
+            }
+            int affectedRows = inventoryStockMapper.deductLockedStock(
+                    reservation.getWarehouseId(), reservation.getSkuId(), quantity, reservation.getOperatorId()
+            );
+            if (affectedRows == 0) {
+                throw new BusinessException(
+                        "INVENTORY_RESERVATION_CONFLICT",
+                        "订单预占库存不足，无法完成支付",
+                        HttpStatus.CONFLICT
+                );
+            }
+            InventoryStockEntity afterStock = getRequiredStock(reservation.getWarehouseId(), reservation.getSkuId());
+            saveFlow(
+                    requestNo,
+                    orderNo,
+                    reservation.getWarehouseId(),
+                    reservation.getSkuId(),
+                    -quantity,
+                    reservation.getOperatorId(),
+                    InventoryOperationType.DEDUCT,
+                    afterStock
+            );
+        }
+    }
+
+    private List<InventoryFlowEntity> getReservations(String orderNo) {
+        return inventoryFlowMapper.selectList(
+                Wrappers.lambdaQuery(InventoryFlowEntity.class)
+                        .eq(InventoryFlowEntity::getBizType, ORDER_BIZ_TYPE)
+                        .eq(InventoryFlowEntity::getOperationType, InventoryOperationType.RESERVE)
+                        .eq(InventoryFlowEntity::getRemark, orderNo)
+                        .orderByAsc(InventoryFlowEntity::getId)
+        );
+    }
+
     private void saveFlow(
             String requestNo,
             String orderNo,
@@ -150,7 +203,9 @@ public class InventoryReservationService {
         flow.setBizType(ORDER_BIZ_TYPE);
         flow.setOperationType(operationType);
         flow.setChangeQty(changeQty);
-        flow.setBeforeQty(afterStock.getAvailableQty() - changeQty);
+        flow.setBeforeQty(operationType == InventoryOperationType.DEDUCT
+                ? afterStock.getAvailableQty()
+                : afterStock.getAvailableQty() - changeQty);
         flow.setAfterQty(afterStock.getAvailableQty());
         flow.setOperatorId(memberId);
         flow.setRemark(orderNo);

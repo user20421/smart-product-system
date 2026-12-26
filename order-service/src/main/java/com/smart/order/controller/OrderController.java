@@ -3,9 +3,11 @@ package com.smart.order.controller;
 import com.smart.common.api.ApiResponse;
 import com.smart.common.api.PageResponse;
 import com.smart.order.controller.request.CreateOrderRequest;
+import com.smart.order.controller.request.PayOrderRequest;
 import com.smart.order.controller.response.OrderResponse;
 import com.smart.order.domain.enums.OrderStatus;
 import com.smart.order.service.OrderService;
+import com.smart.order.service.PaymentService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -25,9 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
 
     private final OrderService orderService;
+    private final PaymentService paymentService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, PaymentService paymentService) {
         this.orderService = orderService;
+        this.paymentService = paymentService;
     }
 
     @PostMapping
@@ -55,6 +59,15 @@ public class OrderController {
             @PathVariable Long id
     ) {
         return ApiResponse.success(orderService.detail(memberId, id));
+    }
+
+    @PostMapping("/{id}/pay")
+    public ApiResponse<OrderResponse> pay(
+            @RequestHeader("X-User-Id") Long memberId,
+            @PathVariable Long id,
+            @Valid @RequestBody PayOrderRequest request
+    ) {
+        return ApiResponse.success(paymentService.pay(memberId, id, request));
     }
 
     @PostMapping("/{id}/cancel")

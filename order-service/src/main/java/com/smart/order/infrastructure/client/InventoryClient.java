@@ -15,4 +15,7 @@ public interface InventoryClient {
 
     @DeleteMapping("/reservations/{orderNo}")
     void release(@PathVariable("orderNo") String orderNo);
+
+    @PostMapping("/reservations/{orderNo}/deduction")
+    void deduct(@PathVariable("orderNo") String orderNo);
 }

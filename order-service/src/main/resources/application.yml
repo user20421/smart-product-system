@@ -46,6 +46,13 @@ mybatis-plus:
       logic-delete-value: 1
       logic-not-delete-value: 0
 
+order:
+  payment-timeout: ${ORDER_PAYMENT_TIMEOUT:PT15M}
+  expiration:
+    enabled: ${ORDER_EXPIRATION_ENABLED:true}
+    scan-delay-ms: ${ORDER_EXPIRATION_SCAN_DELAY_MS:60000}
+    batch-size: ${ORDER_EXPIRATION_BATCH_SIZE:100}
+
 management:
   endpoints:
     web:

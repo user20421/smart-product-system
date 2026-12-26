@@ -27,11 +27,14 @@ import com.smart.product.api.dto.SkuDTO;
 import com.smart.product.api.dto.SkuSpecDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +53,8 @@ public class OrderService {
     private final MemberClient memberClient;
     private final InventoryClient inventoryClient;
     private final RemoteCallExecutor remoteCallExecutor;
+    private final OrderCancellationService orderCancellationService;
+    private final Duration paymentTimeout;
     private final ObjectMapper objectMapper;
 
     public OrderService(
@@ -61,6 +66,8 @@ public class OrderService {
             MemberClient memberClient,
             InventoryClient inventoryClient,
             RemoteCallExecutor remoteCallExecutor,
+            OrderCancellationService orderCancellationService,
+            @Value("${order.payment-timeout:PT15M}") Duration paymentTimeout,
             ObjectMapper objectMapper
     ) {
         this.orderMapper = orderMapper;
@@ -71,6 +78,8 @@ public class OrderService {
         this.memberClient = memberClient;
         this.inventoryClient = inventoryClient;
         this.remoteCallExecutor = remoteCallExecutor;
+        this.orderCancellationService = orderCancellationService;
+        this.paymentTimeout = paymentTimeout;
         this.objectMapper = objectMapper;
     }
 
@@ -162,15 +171,7 @@ public class OrderService {
     }
 
     public OrderResponse cancel(Long memberId, Long orderId) {
-        OrderEntity order = getOwnedOrder(memberId, orderId);
-        if (order.getStatus() == OrderStatus.CANCELLED) {
-            return toResponse(order, getOrderItems(orderId));
-        }
-        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
-            throw new BusinessException("ORDER_NOT_CANCELLABLE", "当前订单状态不允许取消", HttpStatus.CONFLICT);
-        }
-        remoteCallExecutor.run(() -> inventoryClient.release(order.getOrderNo()), "库存服务");
-        orderPersistenceService.cancel(order);
+        orderCancellationService.cancel(memberId, orderId);
         return detail(memberId, orderId);
     }
 
@@ -185,6 +186,7 @@ public class OrderService {
         order.setMemberId(memberId);
         order.setRequestNo(request.requestNo().trim());
         order.setStatus(OrderStatus.PENDING_PAYMENT);
+        order.setExpiresAt(LocalDateTime.now().plus(paymentTimeout));
         order.setReceiverName(address.receiverName());
         order.setReceiverPhone(address.receiverPhone());
         order.setProvince(address.province());
@@ -285,6 +287,8 @@ public class OrderService {
                 order.getProvince() + order.getCity() + order.getDistrict() + order.getDetail(),
                 order.getCreatedAt(),
                 order.getCancelledAt(),
+                order.getPaidAt(),
+                order.getExpiresAt(),
                 order.getVersion(),
                 itemResponses
         );

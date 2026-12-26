@@ -18,7 +18,7 @@ public class InventoryDomainService {
     ) {
         long expectedChangeQty = switch (operationType) {
             case INBOUND, RELEASE -> quantity;
-            case OUTBOUND, RESERVE -> -quantity;
+            case OUTBOUND, RESERVE, DEDUCT -> -quantity;
         };
         boolean matches = flow.getWarehouseId().equals(warehouseId)
                 && flow.getSkuId().equals(skuId)

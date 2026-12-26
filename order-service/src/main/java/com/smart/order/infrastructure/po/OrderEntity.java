@@ -46,6 +46,10 @@ public class OrderEntity {
 
     private LocalDateTime cancelledAt;
 
+    private LocalDateTime paidAt;
+
+    private LocalDateTime expiresAt;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 

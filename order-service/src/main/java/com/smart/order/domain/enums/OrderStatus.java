@@ -5,6 +5,9 @@ import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum OrderStatus {
     PENDING_PAYMENT("PENDING_PAYMENT"),
+    PAYING("PAYING"),
+    PAID("PAID"),
+    CANCELLING("CANCELLING"),
     CANCELLED("CANCELLED");
 
     @EnumValue

@@ -33,9 +33,25 @@ public class OrderPersistenceService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void cancel(OrderEntity order) {
+    public void markPaying(OrderEntity order) {
+        order.setStatus(OrderStatus.PAYING);
+        updateState(order);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void markCancelling(OrderEntity order) {
+        order.setStatus(OrderStatus.CANCELLING);
+        updateState(order);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void completeCancellation(OrderEntity order) {
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancelledAt(LocalDateTime.now());
+        updateState(order);
+    }
+
+    private void updateState(OrderEntity order) {
         if (orderMapper.updateById(order) == 0) {
             throw new BusinessException("ORDER_VERSION_CONFLICT", "订单已被修改，请刷新后重试", HttpStatus.CONFLICT);
         }

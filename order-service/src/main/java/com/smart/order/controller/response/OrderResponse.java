@@ -17,6 +17,8 @@ public record OrderResponse(
         String fullAddress,
         LocalDateTime createdAt,
         LocalDateTime cancelledAt,
+        LocalDateTime paidAt,
+        LocalDateTime expiresAt,
         Integer version,
         List<OrderItemResponse> items
 ) {

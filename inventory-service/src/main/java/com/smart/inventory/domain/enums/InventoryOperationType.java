@@ -7,7 +7,8 @@ public enum InventoryOperationType {
     INBOUND("INBOUND"),
     OUTBOUND("OUTBOUND"),
     RESERVE("RESERVE"),
-    RELEASE("RELEASE");
+    RELEASE("RELEASE"),
+    DEDUCT("DEDUCT");
 
     @EnumValue
     private final String code;

@@ -29,4 +29,9 @@ public class InternalInventoryController {
     public void release(@PathVariable String orderNo) {
         inventoryReservationService.release(orderNo);
     }
+
+    @PostMapping("/reservations/{orderNo}/deduction")
+    public void deduct(@PathVariable String orderNo) {
+        inventoryReservationService.deduct(orderNo);
+    }
 }
