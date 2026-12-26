@@ -37,6 +37,8 @@
         <flyway.version>11.20.3</flyway.version>
         <java-jwt.version>4.6.2</java-jwt.version>
         <testcontainers.version>2.0.5</testcontainers.version>
+        <logstash-encoder.version>8.1</logstash-encoder.version>
+        <skywalking.version>9.8.0</skywalking.version>
     </properties>
 
     <dependencyManagement>

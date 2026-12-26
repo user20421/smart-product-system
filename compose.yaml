@@ -139,6 +139,50 @@ services:
     volumes:
       - minio-data:/data
 
+  skywalking-oap:
+    image: apache/skywalking-oap-server:10.4.0
+    container_name: smart-product-skywalking-oap
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: -Xms512m -Xmx512m
+      SW_STORAGE: elasticsearch
+      SW_NAMESPACE: smart-product
+      SW_STORAGE_ES_CLUSTER_NODES: elasticsearch:9200
+      SW_STORAGE_ES_HTTP_PROTOCOL: http
+      SW_STORAGE_ES_INDEX_REPLICAS_NUMBER: 0
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:11800:11800"
+      - "127.0.0.1:12800:12800"
+    healthcheck:
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/12800 && printf "GET /healthcheck HTTP/1.0\r\n\r\n" >&3 && grep -q "200 OK" <&3']
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+
+  skywalking-ui:
+    image: apache/skywalking-ui:10.4.0
+    container_name: smart-product-skywalking-ui
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      SW_OAP_ADDRESS: http://skywalking-oap:12800
+    depends_on:
+      skywalking-oap:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18088:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/ >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
   seata:
     image: apache/seata-server:2.5.0
     container_name: smart-product-seata

@@ -21,6 +21,10 @@ logs/
 .env.*
 !.env.example
 
+# SkyWalking Java agent downloads
+deploy/skywalking/agent/
+deploy/skywalking/.work/
+
 # OS
 .DS_Store
 Thumbs.db

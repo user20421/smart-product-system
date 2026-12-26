@@ -17,28 +17,41 @@
 - 支付恢复：定时恢复超时处于 `PAYING` 的订单，使用稳定的恢复请求号幂等完成支付。
 - 内部安全：`/api/internal/**` 统一校验服务凭证，API 模块通过 Feign 拦截器自动携带；本地服务与 Nacos 注册地址默认使用 `127.0.0.1`。
 - 图片存储：商品和 SKU 图片通过 `catalog-service` 上传至 MinIO，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和持久化数据卷。
+- 生产配置：五个服务均提供 `application-prod.yml`，数据库、中间件地址和凭证通过环境变量注入，`prod` 不加载 `local` 种子数据。
+- 可观测性：使用 SkyWalking OAP/UI `10.4.0`、Java Agent `9.8.0` 和 Logstash Encoder `8.1`；本地日志包含 TID，生产日志输出带 TraceId 的 JSON，遥测数据保存到 Elasticsearch 的 `smart-product` 命名空间。
 - 自动化测试：后端 16 个单元测试和 15 个 Testcontainers 集成测试覆盖数据库迁移、真实读写、商品搜索同步、失败重试、订单库存、MQ 超时取消、数据库兜底和图片上传；前端 2 个 Playwright 测试覆盖商城搜索和登录路由拦截。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
 - 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；临时测试数据已清理，现有会员及订单已保留。
 
 ## 后续开发顺序
 
-1. 生产配置、日志监控和安全加固。
+1. 安全加固，待确认后执行。
 2. 按需补充订单发货、确认收货和售后等业务。
 
 ## 恢复开发
 
-1. 在后端目录执行 `docker compose start` 启动基础设施。
-2. 分别启动 `catalog-service`、`user-service`、`inventory-service`、`order-service` 和 `gateway` 的可执行 JAR。
-3. 在前端目录执行 `npm run dev`。
-4. 后台入口：`http://127.0.0.1:5173/admin/login`，商城入口：`http://127.0.0.1:5173/storefront`。
-5. 会员注册入口：`http://127.0.0.1:5173/member/register`，购物车入口：`http://127.0.0.1:5173/cart`，订单入口：`http://127.0.0.1:5173/orders`。
-6. 本地管理员：`admin / Admin@123456`，只读账号：`viewer / Viewer@123456`。
-7. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
-8. 支付恢复默认扫描 1 分钟未更新的 `PAYING` 订单，可通过 `ORDER_PAYMENT_RECOVERY_STALE_AFTER` 和 `ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS` 调整。
-9. 内部服务凭证通过 `INTERNAL_SERVICE_TOKEN` 配置，监听地址通过 `SERVER_ADDRESS` 配置，Nacos 注册地址通过 `NACOS_DISCOVERY_IP` 配置。
-10. MinIO API 地址为 `http://127.0.0.1:9000`，控制台为 `http://127.0.0.1:9002`，本地账号为 `minio_admin / Minio@123456`，图片桶为 `smart-product-images`。
-11. 对象存储通过 `STORAGE_ENDPOINT`、`STORAGE_ACCESS_KEY`、`STORAGE_SECRET_KEY`、`STORAGE_BUCKET` 和 `STORAGE_PUBLIC_BASE_URL` 配置。
+1. 在后端目录执行 `docker compose start` 启动基础设施，包括 SkyWalking OAP 和 UI。
+2. 执行 `bash deploy/skywalking/prepare-agent.sh` 下载并校验 Agent `9.8.0`，同时启用 `spring-webflux-6.x` 和 `spring-cloud-gateway-4.x` 插件，下载目录已由 Git 忽略。
+3. 使用 `bash deploy/skywalking/start-with-agent.sh <服务名> <可执行JAR路径>` 启动五个服务，例如 `bash deploy/skywalking/start-with-agent.sh catalog-service catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。
+4. 在前端目录执行 `npm run dev`。
+5. 后台入口：`http://127.0.0.1:5173/admin/login`，商城入口：`http://127.0.0.1:5173/storefront`。
+6. 会员注册入口：`http://127.0.0.1:5173/member/register`，购物车入口：`http://127.0.0.1:5173/cart`，订单入口：`http://127.0.0.1:5173/orders`。
+7. 本地管理员：`admin / Admin@123456`，只读账号：`viewer / Viewer@123456`。
+8. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
+9. 支付恢复默认扫描 1 分钟未更新的 `PAYING` 订单，可通过 `ORDER_PAYMENT_RECOVERY_STALE_AFTER` 和 `ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS` 调整。
+10. 内部服务凭证通过 `INTERNAL_SERVICE_TOKEN` 配置，监听地址通过 `SERVER_ADDRESS` 配置，Nacos 注册地址通过 `NACOS_DISCOVERY_IP` 配置。
+11. MinIO API 地址为 `http://127.0.0.1:9000`，控制台为 `http://127.0.0.1:9002`，本地账号为 `minio_admin / Minio@123456`，图片桶为 `smart-product-images`。
+12. 对象存储通过 `STORAGE_ENDPOINT`、`STORAGE_ACCESS_KEY`、`STORAGE_SECRET_KEY`、`STORAGE_BUCKET` 和 `STORAGE_PUBLIC_BASE_URL` 配置。
+13. SkyWalking UI：`http://127.0.0.1:18088`，Agent 默认上报到 `127.0.0.1:11800`，可通过 `SW_AGENT_NAME` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 调整。
+
+## 生产配置
+
+- 通过 `SPRING_PROFILES_ACTIVE=prod` 启用生产配置，服务凭证不再使用本地默认值。
+- `prod` 使用独立的正式数据库；直接复用含本地种子迁移记录的 `local` 数据库会导致 Flyway 校验失败。
+- Nacos 使用 `NACOS_SERVER_ADDR` 和 `NACOS_DISCOVERY_IP`；业务数据库使用 `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER` 和 `MYSQL_PASSWORD`。
+- 商品与订单服务配置 RabbitMQ；商品服务配置 `ELASTICSEARCH_URI` 和全部 `STORAGE_*` 项。
+- 商品、用户和 Gateway 配置 `REDIS_HOST`、`REDIS_PASSWORD`；用户与 Gateway 配置 `JWT_SECRET`；四个业务服务配置 `INTERNAL_SERVICE_TOKEN`。
+- `SERVER_ADDRESS`、`SERVER_PORT` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 按部署环境设置，生产日志为带 TraceId 的 JSON。
 
 ## 验证命令
 
