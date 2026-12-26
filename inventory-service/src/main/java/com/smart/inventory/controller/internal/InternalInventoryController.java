@@ -1,6 +1,6 @@
 package com.smart.inventory.controller.internal;
 
-import com.smart.inventory.controller.internal.request.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryReserveRequest;
 import com.smart.inventory.service.InventoryReservationService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;

@@ -7,9 +7,9 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @EnableScheduling
-@EnableFeignClients(basePackages = {"com.smart.product.api", "com.smart.order.infrastructure.client"})
-@MapperScan("com.smart.order.infrastructure.mapper")
-@SpringBootApplication
+@EnableFeignClients(basePackages = {"com.smart.product.api", "com.smart.user.api", "com.smart.inventory.api"})
+@MapperScan({"com.smart.order.infrastructure.mapper", "com.smart.cart.infrastructure.mapper"})
+@SpringBootApplication(scanBasePackages = {"com.smart.order", "com.smart.cart"})
 public class OrderServiceApplication {
 
     public static void main(String[] args) {

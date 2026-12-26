@@ -5,7 +5,7 @@ import com.smart.common.exception.BusinessException;
 import com.smart.order.controller.request.PayOrderRequest;
 import com.smart.order.controller.response.OrderResponse;
 import com.smart.order.domain.enums.OrderStatus;
-import com.smart.order.infrastructure.client.InventoryClient;
+import com.smart.inventory.api.InventoryClient;
 import com.smart.order.infrastructure.mapper.OrderMapper;
 import com.smart.order.infrastructure.mapper.PaymentRecordMapper;
 import com.smart.order.infrastructure.po.OrderEntity;

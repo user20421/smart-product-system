@@ -12,12 +12,13 @@ import com.smart.order.controller.request.CreateOrderRequest;
 import com.smart.order.controller.response.OrderItemResponse;
 import com.smart.order.controller.response.OrderResponse;
 import com.smart.order.domain.enums.OrderStatus;
-import com.smart.order.infrastructure.client.CartClient;
-import com.smart.order.infrastructure.client.InventoryClient;
-import com.smart.order.infrastructure.client.MemberClient;
-import com.smart.order.infrastructure.client.dto.AddressDTO;
-import com.smart.order.infrastructure.client.dto.CartItemDTO;
-import com.smart.order.infrastructure.client.dto.InventoryReserveRequest;
+import com.smart.cart.controller.response.CartItemResponse;
+import com.smart.cart.service.CartService;
+import com.smart.inventory.api.InventoryClient;
+import com.smart.inventory.api.dto.InventoryReserveRequest;
+import com.smart.user.api.UserClient;
+import com.smart.user.api.dto.AddressDTO;
+import com.smart.order.infrastructure.messaging.OrderExpirationEventPublisher;
 import com.smart.order.infrastructure.mapper.OrderItemMapper;
 import com.smart.order.infrastructure.mapper.OrderMapper;
 import com.smart.order.infrastructure.po.OrderEntity;
@@ -49,11 +50,12 @@ public class OrderService {
     private final OrderItemMapper orderItemMapper;
     private final OrderPersistenceService orderPersistenceService;
     private final ProductClient productClient;
-    private final CartClient cartClient;
-    private final MemberClient memberClient;
+    private final CartService cartService;
+    private final UserClient userClient;
     private final InventoryClient inventoryClient;
     private final RemoteCallExecutor remoteCallExecutor;
     private final OrderCancellationService orderCancellationService;
+    private final OrderExpirationEventPublisher orderExpirationEventPublisher;
     private final Duration paymentTimeout;
     private final ObjectMapper objectMapper;
 
@@ -62,11 +64,12 @@ public class OrderService {
             OrderItemMapper orderItemMapper,
             OrderPersistenceService orderPersistenceService,
             ProductClient productClient,
-            CartClient cartClient,
-            MemberClient memberClient,
+            CartService cartService,
+            UserClient userClient,
             InventoryClient inventoryClient,
             RemoteCallExecutor remoteCallExecutor,
             OrderCancellationService orderCancellationService,
+            OrderExpirationEventPublisher orderExpirationEventPublisher,
             @Value("${order.payment-timeout:PT15M}") Duration paymentTimeout,
             ObjectMapper objectMapper
     ) {
@@ -74,11 +77,12 @@ public class OrderService {
         this.orderItemMapper = orderItemMapper;
         this.orderPersistenceService = orderPersistenceService;
         this.productClient = productClient;
-        this.cartClient = cartClient;
-        this.memberClient = memberClient;
+        this.cartService = cartService;
+        this.userClient = userClient;
         this.inventoryClient = inventoryClient;
         this.remoteCallExecutor = remoteCallExecutor;
         this.orderCancellationService = orderCancellationService;
+        this.orderExpirationEventPublisher = orderExpirationEventPublisher;
         this.paymentTimeout = paymentTimeout;
         this.objectMapper = objectMapper;
     }
@@ -90,11 +94,9 @@ public class OrderService {
             return detail(memberId, existing.getId());
         }
         AddressDTO address = remoteCallExecutor.call(
-                () -> memberClient.getAddress(memberId, request.addressId()), "会员服务"
+                () -> userClient.getAddress(memberId, request.addressId()), "用户服务"
         );
-        List<CartItemDTO> cartItems = remoteCallExecutor.call(
-                () -> cartClient.getSelected(memberId), "购物车服务"
-        );
+        List<CartItemResponse> cartItems = cartService.getSelectedForOrder(memberId);
         if (cartItems.isEmpty()) {
             throw new BusinessException("CART_EMPTY", "请先选择要结算的商品", HttpStatus.BAD_REQUEST);
         }
@@ -103,7 +105,7 @@ public class OrderService {
         List<OrderItemEntity> items = new ArrayList<>();
         BigDecimal totalAmount = BigDecimal.ZERO;
         int totalQuantity = 0;
-        for (CartItemDTO cartItem : cartItems) {
+        for (CartItemResponse cartItem : cartItems) {
             SkuDTO sku = remoteCallExecutor.call(() -> productClient.getSku(cartItem.skuId()), "商品服务");
             if (!"ON_SHELF".equals(sku.spuStatus()) || !"ENABLED".equals(sku.status())) {
                 throw new BusinessException("SKU_UNAVAILABLE", "商品“" + sku.skuName() + "”当前不可购买", HttpStatus.CONFLICT);
@@ -125,7 +127,11 @@ public class OrderService {
                         "库存服务"
                 );
             }
-            orderPersistenceService.save(order, items);
+            orderPersistenceService.save(
+                    order,
+                    items,
+                    cartItems.stream().map(CartItemResponse::id).toList()
+            );
         } catch (RuntimeException exception) {
             releaseAfterFailure(order.getOrderNo(), exception);
             OrderEntity submitted = findByRequestNo(memberId, order.getRequestNo());
@@ -135,7 +141,7 @@ public class OrderService {
             }
             throw exception;
         }
-        clearOrderedItems(order);
+        orderExpirationEventPublisher.publish(order);
         return detail(memberId, order.getId());
     }
 
@@ -200,7 +206,7 @@ public class OrderService {
         return order;
     }
 
-    private OrderItemEntity newOrderItem(Long orderId, CartItemDTO cartItem, SkuDTO sku) {
+    private OrderItemEntity newOrderItem(Long orderId, CartItemResponse cartItem, SkuDTO sku) {
         OrderItemEntity item = new OrderItemEntity();
         item.setId(IdWorker.getId());
         item.setOrderId(orderId);
@@ -229,7 +235,7 @@ public class OrderService {
             return;
         }
         try {
-            remoteCallExecutor.run(() -> cartClient.removeOrderedItems(order.getMemberId(), cartItemIds), "购物车服务");
+            cartService.removeOrderedItems(order.getMemberId(), cartItemIds);
         } catch (RuntimeException exception) {
             log.warn("订单 {} 已保存，购物车选中项暂未清理", order.getOrderNo(), exception);
         }

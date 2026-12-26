@@ -3,7 +3,7 @@ package com.smart.inventory.service;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.exception.BusinessException;
-import com.smart.inventory.controller.internal.request.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryReserveRequest;
 import com.smart.inventory.domain.InventoryDomainService;
 import com.smart.inventory.domain.enums.InventoryOperationType;
 import com.smart.inventory.infrastructure.mapper.InventoryFlowMapper;

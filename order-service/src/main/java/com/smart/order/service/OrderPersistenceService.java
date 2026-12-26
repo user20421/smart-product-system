@@ -1,5 +1,6 @@
 package com.smart.order.service;
 
+import com.smart.cart.service.CartService;
 import com.smart.common.exception.BusinessException;
 import com.smart.order.domain.enums.OrderStatus;
 import com.smart.order.infrastructure.mapper.OrderItemMapper;
@@ -18,18 +19,25 @@ public class OrderPersistenceService {
 
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;
+    private final CartService cartService;
 
-    public OrderPersistenceService(OrderMapper orderMapper, OrderItemMapper orderItemMapper) {
+    public OrderPersistenceService(
+            OrderMapper orderMapper,
+            OrderItemMapper orderItemMapper,
+            CartService cartService
+    ) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
+        this.cartService = cartService;
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public void save(OrderEntity order, List<OrderItemEntity> items) {
+    public void save(OrderEntity order, List<OrderItemEntity> items, List<Long> cartItemIds) {
         orderMapper.insert(order);
         for (OrderItemEntity item : items) {
             orderItemMapper.insert(item);
         }
+        cartService.removeOrderedItems(order.getMemberId(), cartItemIds);
     }
 
     @Transactional(rollbackFor = Exception.class)

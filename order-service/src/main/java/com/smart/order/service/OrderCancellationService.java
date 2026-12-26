@@ -3,7 +3,7 @@ package com.smart.order.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.exception.BusinessException;
 import com.smart.order.domain.enums.OrderStatus;
-import com.smart.order.infrastructure.client.InventoryClient;
+import com.smart.inventory.api.InventoryClient;
 import com.smart.order.infrastructure.mapper.OrderMapper;
 import com.smart.order.infrastructure.po.OrderEntity;
 import org.springframework.http.HttpStatus;

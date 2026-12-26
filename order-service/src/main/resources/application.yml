@@ -34,6 +34,21 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     validate-on-migrate: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:smart_admin}
+    password: ${RABBITMQ_PASSWORD:Rabbit@123456}
+    virtual-host: ${RABBITMQ_VHOST:smart-product}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 10s
 
 mybatis-plus:
   configuration:

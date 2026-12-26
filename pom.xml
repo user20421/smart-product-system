@@ -19,14 +19,13 @@
 
     <modules>
         <module>smart-product-common</module>
-        <module>product-api</module>
-        <module>product-service</module>
-        <module>system-service</module>
+        <module>catalog-api</module>
+        <module>user-api</module>
+        <module>inventory-api</module>
+        <module>catalog-service</module>
+        <module>user-service</module>
         <module>inventory-service</module>
-        <module>member-service</module>
-        <module>cart-service</module>
         <module>order-service</module>
-        <module>search-service</module>
         <module>gateway</module>
     </modules>
 

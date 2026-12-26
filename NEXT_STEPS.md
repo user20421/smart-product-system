@@ -2,16 +2,16 @@
 
 ## 当前状态
 
-- 后端：登录鉴权、Gateway、分类、品牌、SPU/SKU、库存、商品搜索和公共模块均已完成。
-- 会员：独立 `member-service`，支持注册、登录、退出、资料修改、收货地址增删改和默认地址切换。
-- 购物车：独立 `cart-service`，支持加购、数量修改、选中、删除及金额合计。
-- 订单：独立 `order-service`，支持选中商品下单、快照、订单列表、状态筛选、详情、取消和模拟支付。
-- 支付：支付记录与订单状态在同一事务中保存，通过状态 CAS 隔离支付和取消，重复支付不会重复扣减库存，已支付或已取消订单不能再次支付。
-- 库存：支持原子预占、取消释放和支付后扣减锁定库存，流水记录订单号及操作类型。
-- 超时：待支付订单默认 15 分钟后自动取消并释放库存，时限与扫描周期可通过环境变量配置。
-- 前端：后台管理、商城、会员中心、购物车、确认订单、订单列表和详情、模拟支付及订单状态展示均已完成。
-- 管理员、只读用户和普通会员使用各自权限与登录状态；会员数据相互隔离，内部接口不经过 Gateway 对外开放。
-- 前后端已通过完整构建及真实 Chrome 端到端验证；临时测试会员、订单和关联数据已清理，库存已恢复。
+- `user-service`：统一管理后台用户、普通会员、登录鉴权和收货地址，端口 `8082`。
+- `catalog-service`：统一管理商品、分类、品牌、SPU/SKU 和 Elasticsearch 搜索，端口 `8081`，商品变更继续通过 RabbitMQ 同步搜索索引。
+- `order-service`：统一管理购物车、订单、模拟支付和超时取消，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。
+- `inventory-service`：独立负责库存预占、释放和支付后扣减，端口 `8083`。
+- `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
+- 数据库：会员与地址归入 `smart_product_system`，购物车与订单归入 `smart_product_order`；旧会员库和购物车库保留为迁移备份。
+- 超时取消：下单后向 RabbitMQ 延迟队列发送消息，到期通过死信队列消费并取消订单；数据库定时扫描继续兜底，状态 CAS 和库存流水保证幂等。
+- 订单支付时限默认 15 分钟，重复提交、重复支付、重复取消均不会重复变更库存。
+- 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
+- 已通过四个业务服务的完整构建、真实 Chrome 下单支付回归和 RabbitMQ 超时取消验证；临时测试数据已清理，现有会员及订单已保留。
 
 ## 后续开发顺序
 
@@ -22,9 +22,9 @@
 ## 恢复开发
 
 1. 在后端目录执行 `docker compose start` 启动基础设施。
-2. 分别启动 `product-service`、`system-service`、`inventory-service`、`search-service`、`member-service`、`cart-service`、`order-service` 和 `gateway` 的可执行 JAR。
+2. 分别启动 `catalog-service`、`user-service`、`inventory-service`、`order-service` 和 `gateway` 的可执行 JAR。
 3. 在前端目录执行 `npm run dev`。
 4. 后台入口：`http://127.0.0.1:5173/admin/login`，商城入口：`http://127.0.0.1:5173/storefront`。
 5. 会员注册入口：`http://127.0.0.1:5173/member/register`，购物车入口：`http://127.0.0.1:5173/cart`，订单入口：`http://127.0.0.1:5173/orders`。
 6. 本地管理员：`admin / Admin@123456`，只读账号：`viewer / Viewer@123456`。
-7. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整扫描周期。
+7. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
