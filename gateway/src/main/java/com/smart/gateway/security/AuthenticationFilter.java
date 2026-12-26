@@ -130,7 +130,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         }
 
         String domain = null;
-        if (path.startsWith("/api/admin/products") || path.startsWith("/api/admin/skus")) {
+        if (path.startsWith("/api/admin/products") || path.startsWith("/api/admin/files") || path.startsWith("/api/admin/skus")) {
             domain = "product";
         } else if (path.startsWith("/api/admin/categories")) {
             domain = "category";

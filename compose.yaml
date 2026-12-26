@@ -124,6 +124,21 @@ services:
       retries: 18
       start_period: 40s
 
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
+    container_name: smart-product-minio
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio_admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-Minio@123456}
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9002:9001"
+    volumes:
+      - minio-data:/data
+
   seata:
     image: apache/seata-server:2.5.0
     container_name: smart-product-seata
@@ -194,6 +209,7 @@ volumes:
   nacos-logs:
   seata-data:
   seata-logs:
+  minio-data:
 
 networks:
   default:

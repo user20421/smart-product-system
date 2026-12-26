@@ -68,6 +68,18 @@ spring:
       database: 0
       timeout: 3s
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+storage:
+  endpoint: ${STORAGE_ENDPOINT:http://127.0.0.1:9000}
+  access-key: ${STORAGE_ACCESS_KEY:minio_admin}
+  secret-key: ${STORAGE_SECRET_KEY:Minio@123456}
+  bucket: ${STORAGE_BUCKET:smart-product-images}
+  public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://127.0.0.1:9000/smart-product-images}
+
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
   type-aliases-package: com.smart.product.infrastructure.po

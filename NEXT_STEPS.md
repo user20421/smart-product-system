@@ -14,16 +14,16 @@
 - Feign：配置连接/读取超时、一次有限重试和 Resilience4j 熔断，统一处理超时、服务不可用及熔断异常。
 - 支付恢复：定时恢复超时处于 `PAYING` 的订单，使用稳定的恢复请求号幂等完成支付。
 - 内部安全：`/api/internal/**` 统一校验服务凭证，API 模块通过 Feign 拦截器自动携带；本地服务与 Nacos 注册地址默认使用 `127.0.0.1`。
-- 自动化测试：后端 13 个单元测试覆盖搜索消费、事件版本、发布确认、支付恢复、内部认证和远程异常；前端 2 个 Playwright 测试覆盖商城搜索和登录路由拦截。
+- 图片存储：商品和 SKU 图片通过 `catalog-service` 上传至 MinIO，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和持久化数据卷。
+- 自动化测试：后端 16 个单元测试覆盖图片上传、搜索消费、事件版本、发布确认、支付恢复、内部认证和远程异常；前端 2 个 Playwright 测试覆盖商城搜索和登录路由拦截。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
-- 已验证 ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；临时测试数据已清理，现有会员及订单已保留。
+- 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；临时测试数据已清理，现有会员及订单已保留。
 
 ## 后续开发顺序
 
-1. 商品图片文件上传、存储和访问。
-2. 补充 Testcontainers 集成测试和 CI 执行流程。
-3. 生产配置、日志监控和安全加固。
-4. 按需补充订单发货、确认收货和售后等业务。
+1. 补充 Testcontainers 集成测试和 CI 执行流程。
+2. 生产配置、日志监控和安全加固。
+3. 按需补充订单发货、确认收货和售后等业务。
 
 ## 恢复开发
 
@@ -36,6 +36,8 @@
 7. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
 8. 支付恢复默认扫描 1 分钟未更新的 `PAYING` 订单，可通过 `ORDER_PAYMENT_RECOVERY_STALE_AFTER` 和 `ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS` 调整。
 9. 内部服务凭证通过 `INTERNAL_SERVICE_TOKEN` 配置，监听地址通过 `SERVER_ADDRESS` 配置，Nacos 注册地址通过 `NACOS_DISCOVERY_IP` 配置。
+10. MinIO API 地址为 `http://127.0.0.1:9000`，控制台为 `http://127.0.0.1:9002`，本地账号为 `minio_admin / Minio@123456`，图片桶为 `smart-product-images`。
+11. 对象存储通过 `STORAGE_ENDPOINT`、`STORAGE_ACCESS_KEY`、`STORAGE_SECRET_KEY`、`STORAGE_BUCKET` 和 `STORAGE_PUBLIC_BASE_URL` 配置。
 
 ## 验证命令
 
