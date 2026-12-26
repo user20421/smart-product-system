@@ -1,0 +1,22 @@
+server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
+
+spring:
+  config:
+    activate:
+      on-profile: prod
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_SERVER_ADDR}
+        ip: ${NACOS_DISCOVERY_IP}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      password: ${REDIS_PASSWORD}
+
+security:
+  jwt:
+    secret: ${JWT_SECRET}
