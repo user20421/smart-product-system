@@ -1,0 +1,200 @@
+name: smart-product
+
+services:
+  mysql:
+    image: mysql:8.4.13
+    container_name: smart-product-mysql
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-Root@123456}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_product}
+      MYSQL_USER: ${MYSQL_USER:-smart_product}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-Smart@123456}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7.4.12
+    container_name: smart-product-redis
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-Redis@123456}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:-Redis@123456}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli --no-auth-warning -a "$${REDIS_PASSWORD}" ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:4.1.8-management
+    container_name: smart-product-rabbitmq
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-smart_admin}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-Rabbit@123456}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-smart-product}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    container_name: smart-product-elasticsearch
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 40s
+
+  nacos:
+    image: nacos/nacos-server:v2.5.5
+    container_name: smart-product-nacos
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+      JVM_MS: 128m
+      JVM_MMS: 256m
+    ports:
+      - "127.0.0.1:8848:8848"
+      - "127.0.0.1:9848:9848"
+      - "127.0.0.1:9849:9849"
+    volumes:
+      - nacos-data:/home/nacos/data
+      - nacos-logs:/home/nacos/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+
+  seata:
+    image: apache/seata-server:2.5.0
+    container_name: smart-product-seata
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      SEATA_IP: ${SEATA_REGISTER_IP:-host.docker.internal}
+      SEATA_PORT: "8091"
+      STORE_MODE: file
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    depends_on:
+      nacos:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8091:8091"
+    volumes:
+      - seata-data:/seata-server/data
+      - seata-logs:/seata-server/logs
+    configs:
+      - source: seata-application
+        target: /seata-server/resources/application.yml
+
+configs:
+  seata-application:
+    content: |
+      server:
+        port: 8091
+      spring:
+        application:
+          name: seata-server
+        main:
+          web-application-type: none
+      logging:
+        config: classpath:logback-spring.xml
+        file:
+          path: /seata-server/logs
+      seata:
+        config:
+          type: file
+        registry:
+          type: nacos
+          nacos:
+            application: seata-server
+            server-addr: nacos:8848
+            group: SEATA_GROUP
+            namespace: ""
+            cluster: default
+        store:
+          mode: file
+          session:
+            mode: file
+          lock:
+            mode: file
+          file:
+            dir: /seata-server/data/sessionStore
+        server:
+          service-port: 8091
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  elasticsearch-data:
+  nacos-data:
+  nacos-logs:
+  seata-data:
+  seata-logs:
+
+networks:
+  default:
+    name: smart-product-network
+    driver: bridge
