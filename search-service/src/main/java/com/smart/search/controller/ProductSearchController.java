@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,7 +20,7 @@ import java.math.BigDecimal;
 
 @Validated
 @RestController
-@RequestMapping("/api/open/products/search")
+@RequestMapping("/api/open/products")
 public class ProductSearchController {
 
     private final ProductSearchService productSearchService;
@@ -28,7 +29,14 @@ public class ProductSearchController {
         this.productSearchService = productSearchService;
     }
 
-    @GetMapping
+    @GetMapping("/{id}")
+    public ApiResponse<ProductSearchResponse> getById(
+            @PathVariable @Positive(message = "商品ID必须大于0") Long id
+    ) {
+        return ApiResponse.success(productSearchService.getById(id));
+    }
+
+    @GetMapping("/search")
     public ApiResponse<PageResponse<ProductSearchResponse>> search(
             @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于或等于1") long pageNum,
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数必须大于或等于1")

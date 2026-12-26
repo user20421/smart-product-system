@@ -105,6 +105,18 @@ public class BrandService {
         return new PageResponse<>(records, page.getTotal(), page.getCurrent(), page.getSize(), page.getPages());
     }
 
+    @Transactional(readOnly = true)
+    public List<BrandResponse> getEnabledBrands() {
+        return brandMapper.selectList(
+                        Wrappers.lambdaQuery(BrandEntity.class)
+                                .eq(BrandEntity::getStatus, BrandStatus.ENABLED)
+                                .orderByAsc(BrandEntity::getSort)
+                                .orderByAsc(BrandEntity::getId)
+                ).stream()
+                .map(BrandResponse::fromEntity)
+                .toList();
+    }
+
     private BrandEntity getRequiredEntity(Long id) {
         BrandEntity entity = brandMapper.selectById(id);
         if (entity == null) {

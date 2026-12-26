@@ -158,6 +158,19 @@ public class ProductSearchService {
         productSearchRepository.save(document);
     }
 
+    public ProductSearchResponse getById(Long productId) {
+        ProductSearchDocument document = productSearchRepository.findById(productId)
+                .orElseThrow(() -> new BusinessException(
+                        "PRODUCT_NOT_FOUND",
+                        "商品不存在或已下架",
+                        HttpStatus.NOT_FOUND
+                ));
+        if (!"ON_SHELF".equals(document.getStatus())) {
+            throw new BusinessException("PRODUCT_NOT_FOUND", "商品不存在或已下架", HttpStatus.NOT_FOUND);
+        }
+        return ProductSearchResponse.fromDocument(document);
+    }
+
     public void delete(Long productId) {
         productSearchRepository.deleteById(productId);
     }

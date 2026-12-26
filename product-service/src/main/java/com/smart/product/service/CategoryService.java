@@ -93,6 +93,23 @@ public class CategoryService {
         return buildTree(CategoryDomainService.ROOT_PARENT_ID, childrenByParent);
     }
 
+    @Transactional(readOnly = true)
+    public List<CategoryResponse> getEnabledTree() {
+        List<CategoryEntity> entities = categoryMapper.selectList(
+                Wrappers.lambdaQuery(CategoryEntity.class)
+                        .eq(CategoryEntity::getStatus, CategoryStatus.ENABLED)
+                        .orderByAsc(CategoryEntity::getSort)
+                        .orderByAsc(CategoryEntity::getId)
+        );
+        Map<Long, List<CategoryEntity>> childrenByParent = entities.stream()
+                .collect(Collectors.groupingBy(
+                        CategoryEntity::getParentId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+        return buildTree(CategoryDomainService.ROOT_PARENT_ID, childrenByParent);
+    }
+
     private List<CategoryResponse> buildTree(
             Long parentId,
             Map<Long, List<CategoryEntity>> childrenByParent
