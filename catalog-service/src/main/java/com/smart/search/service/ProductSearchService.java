@@ -9,8 +9,12 @@ import com.smart.search.infrastructure.elasticsearch.ProductSkuDocument;
 import com.smart.search.infrastructure.elasticsearch.ProductSpecDocument;
 import com.smart.search.infrastructure.messaging.ProductEventMessage;
 import co.elastic.clients.elasticsearch._types.query_dsl.ChildScoreMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.elasticsearch.VersionConflictException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
@@ -22,10 +26,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 @Service
 public class ProductSearchService {
+
+    private static final Logger log = LoggerFactory.getLogger(ProductSearchService.class);
 
     private final ProductSearchRepository productSearchRepository;
     private final ElasticsearchOperations elasticsearchOperations;
@@ -125,7 +132,7 @@ public class ProductSearchService {
                 .map(this::toSkuDocument)
                 .toList();
         if (enabledSkus.isEmpty()) {
-            productSearchRepository.deleteById(product.id());
+            delete(product.id(), product.updatedAt());
             return;
         }
 
@@ -155,7 +162,15 @@ public class ProductSearchService {
         document.setPublishedAt(product.publishedAt());
         document.setUpdatedAt(product.updatedAt());
         document.setSkus(enabledSkus);
-        productSearchRepository.save(document);
+        document.setVersion(product.updatedAt().toEpochMilli());
+        try {
+            productSearchRepository.save(document);
+        } catch (RuntimeException exception) {
+            if (!isVersionConflict(exception)) {
+                throw exception;
+            }
+            log.debug("忽略商品 {} 的旧版本搜索事件", product.id());
+        }
     }
 
     public ProductSearchResponse getById(Long productId) {
@@ -171,8 +186,33 @@ public class ProductSearchService {
         return ProductSearchResponse.fromDocument(document);
     }
 
-    public void delete(Long productId) {
-        productSearchRepository.deleteById(productId);
+    public void delete(Long productId, Instant eventTime) {
+        productSearchRepository.findById(productId).ifPresent(document -> {
+            if (document.getUpdatedAt() != null && document.getUpdatedAt().isAfter(eventTime)) {
+                return;
+            }
+            try {
+                productSearchRepository.delete(document);
+            } catch (RuntimeException exception) {
+                if (!isVersionConflict(exception)) {
+                    throw exception;
+                }
+                log.debug("忽略商品 {} 的旧版本删除事件", productId);
+            }
+        });
+    }
+
+    private boolean isVersionConflict(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof OptimisticLockingFailureException
+                    || current instanceof VersionConflictException
+                    || "org.elasticsearch.index.engine.VersionConflictEngineException".equals(current.getClass().getName())) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private ProductSkuDocument toSkuDocument(ProductEventMessage.SkuPayload sku) {

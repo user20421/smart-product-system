@@ -6,17 +6,21 @@ import org.springframework.data.elasticsearch.annotations.Field;
 import org.springframework.data.elasticsearch.annotations.FieldType;
 import org.springframework.data.elasticsearch.annotations.DateFormat;
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
 @Data
-@Document(indexName = "products")
+@Document(indexName = "products", versionType = Document.VersionType.EXTERNAL_GTE)
 public class ProductSearchDocument {
 
     @Id
     private Long id;
+
+    @Version
+    private Long version;
 
     @Field(type = FieldType.Keyword)
     private String spuNo;

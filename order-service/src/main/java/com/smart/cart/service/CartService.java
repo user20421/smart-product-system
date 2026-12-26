@@ -11,7 +11,7 @@ import com.smart.cart.infrastructure.mapper.CartItemMapper;
 import com.smart.cart.infrastructure.po.CartItemEntity;
 import com.smart.product.api.ProductClient;
 import com.smart.product.api.dto.SkuDTO;
-import feign.FeignException;
+import com.smart.order.service.RemoteCallExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +24,16 @@ public class CartService {
 
     private final CartItemMapper cartItemMapper;
     private final ProductClient productClient;
+    private final RemoteCallExecutor remoteCallExecutor;
 
-    public CartService(CartItemMapper cartItemMapper, ProductClient productClient) {
+    public CartService(
+            CartItemMapper cartItemMapper,
+            ProductClient productClient,
+            RemoteCallExecutor remoteCallExecutor
+    ) {
         this.cartItemMapper = cartItemMapper;
         this.productClient = productClient;
+        this.remoteCallExecutor = remoteCallExecutor;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -122,17 +128,11 @@ public class CartService {
     }
 
     private SkuDTO getAvailableSku(Long skuId) {
-        try {
-            SkuDTO sku = productClient.getSku(skuId);
-            if (!"ON_SHELF".equals(sku.spuStatus()) || !"ENABLED".equals(sku.status())) {
-                throw new BusinessException("SKU_UNAVAILABLE", "该商品当前不可购买", HttpStatus.CONFLICT);
-            }
-            return sku;
-        } catch (FeignException.NotFound exception) {
-            throw new BusinessException("SKU_NOT_FOUND", "SKU不存在", HttpStatus.NOT_FOUND);
-        } catch (FeignException exception) {
-            throw new BusinessException("PRODUCT_SERVICE_UNAVAILABLE", "商品服务暂时不可用", HttpStatus.SERVICE_UNAVAILABLE);
+        SkuDTO sku = remoteCallExecutor.call(() -> productClient.getSku(skuId), "商品服务");
+        if (!"ON_SHELF".equals(sku.spuStatus()) || !"ENABLED".equals(sku.status())) {
+            throw new BusinessException("SKU_UNAVAILABLE", "该商品当前不可购买", HttpStatus.CONFLICT);
         }
+        return sku;
     }
 
     private CartItemEntity findByMemberAndSku(Long memberId, Long skuId) {

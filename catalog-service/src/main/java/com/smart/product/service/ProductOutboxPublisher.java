@@ -6,6 +6,7 @@ import com.smart.product.infrastructure.mapper.ProductOutboxMapper;
 import com.smart.product.infrastructure.po.ProductOutboxEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Component
 public class ProductOutboxPublisher {
@@ -25,6 +27,12 @@ public class ProductOutboxPublisher {
     public ProductOutboxPublisher(ProductOutboxMapper productOutboxMapper, RabbitTemplate rabbitTemplate) {
         this.productOutboxMapper = productOutboxMapper;
         this.rabbitTemplate = rabbitTemplate;
+        this.rabbitTemplate.setMandatory(true);
+        this.rabbitTemplate.setReturnsCallback(returned -> log.warn(
+                "商品事件路由返回，routingKey={}, replyCode={}",
+                returned.getRoutingKey(),
+                returned.getReplyCode()
+        ));
     }
 
     @Scheduled(fixedDelay = 5000, initialDelay = 3000)
@@ -41,15 +49,14 @@ public class ProductOutboxPublisher {
 
         for (ProductOutboxEntity event : pendingEvents) {
             try {
-                rabbitTemplate.convertAndSend(
-                        ProductRabbitConfig.EXCHANGE,
-                        ProductRabbitConfig.ROUTING_KEY,
-                        event.getPayload()
-                );
+                publish(event);
                 event.setStatus("PUBLISHED");
                 event.setPublishedAt(LocalDateTime.now());
                 productOutboxMapper.updateById(event);
-            } catch (RuntimeException exception) {
+            } catch (Exception exception) {
+                if (exception instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
                 int retryCount = event.getRetryCount() + 1;
                 event.setRetryCount(retryCount);
                 event.setStatus("RETRY");
@@ -57,6 +64,23 @@ public class ProductOutboxPublisher {
                 productOutboxMapper.updateById(event);
                 log.error("Failed to publish product event {}", event.getEventId(), exception);
             }
+        }
+    }
+
+    private void publish(ProductOutboxEntity event) throws Exception {
+        CorrelationData correlationData = new CorrelationData(event.getEventId());
+        rabbitTemplate.convertAndSend(
+                ProductRabbitConfig.EXCHANGE,
+                ProductRabbitConfig.ROUTING_KEY,
+                event.getPayload(),
+                correlationData
+        );
+        CorrelationData.Confirm confirm = correlationData.getFuture().get(5, TimeUnit.SECONDS);
+        if (correlationData.getReturned() != null) {
+            throw new IllegalStateException("商品事件无法路由到搜索队列");
+        }
+        if (!confirm.isAck()) {
+            throw new IllegalStateException("Broker未确认商品事件：" + confirm.getReason());
         }
     }
 }

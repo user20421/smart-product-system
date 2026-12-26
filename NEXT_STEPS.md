@@ -8,21 +8,22 @@
 - `inventory-service`：独立负责库存预占、释放和支付后扣减，端口 `8083`。
 - `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
 - 数据库：会员与地址归入 `smart_product_system`，购物车与订单归入 `smart_product_order`；旧会员库和购物车库保留为迁移备份。
-- 超时取消：下单后向 RabbitMQ 延迟队列发送消息，到期通过死信队列消费并取消订单；数据库定时扫描继续兜底，状态 CAS 和库存流水保证幂等。
-- 搜索消费：只有 Elasticsearch 更新成功后才记录消费标记，失败消息可以重试，已验证 ES 故障恢复场景。
-- 支付恢复：定时扫描超时处于 `PAYING` 的订单，使用稳定的恢复请求号幂等完成支付，已验证库存扣减后支付中断的自动恢复。
-- 内部安全：`/api/internal/**` 统一校验独立服务凭证，API 模块通过 Feign 拦截器自动携带；本地服务与 Nacos 注册地址默认使用 `127.0.0.1`。
-- 订单支付时限默认 15 分钟，重复提交、重复支付、重复取消均不会重复变更库存。
+- 超时取消：RabbitMQ TTL + 死信队列触发取消，数据库定时扫描兜底，状态 CAS 和库存流水保证幂等。
+- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。
+- Outbox：通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`。
+- Feign：配置连接/读取超时、一次有限重试和 Resilience4j 熔断，统一处理超时、服务不可用及熔断异常。
+- 支付恢复：定时恢复超时处于 `PAYING` 的订单，使用稳定的恢复请求号幂等完成支付。
+- 内部安全：`/api/internal/**` 统一校验服务凭证，API 模块通过 Feign 拦截器自动携带；本地服务与 Nacos 注册地址默认使用 `127.0.0.1`。
+- 自动化测试：后端 13 个单元测试覆盖搜索消费、事件版本、发布确认、支付恢复、内部认证和远程异常；前端 2 个 Playwright 测试覆盖商城搜索和登录路由拦截。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
-- 已通过完整构建、真实浏览器业务回归、MQ 超时取消、ES 故障重试和支付自动恢复验证；临时测试数据已清理，现有会员及订单已保留。
+- 已验证 ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；临时测试数据已清理，现有会员及订单已保留。
 
 ## 后续开发顺序
 
-1. 商品搜索事件增加版本或时间戳条件更新，避免乱序事件覆盖新数据。
-2. 商品 Outbox 发布增加 RabbitMQ publisher confirms/returns，确认 Broker 接收后再标记发布完成。
-3. 补充 OpenFeign 超时、有限重试和熔断配置，以及异常场景的自动化测试。
-4. 商品图片文件上传、存储和访问。
-5. 按需补充订单发货、确认收货和售后等业务。
+1. 商品图片文件上传、存储和访问。
+2. 补充 Testcontainers 集成测试和 CI 执行流程。
+3. 生产配置、日志监控和安全加固。
+4. 按需补充订单发货、确认收货和售后等业务。
 
 ## 恢复开发
 
@@ -35,3 +36,9 @@
 7. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
 8. 支付恢复默认扫描 1 分钟未更新的 `PAYING` 订单，可通过 `ORDER_PAYMENT_RECOVERY_STALE_AFTER` 和 `ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS` 调整。
 9. 内部服务凭证通过 `INTERNAL_SERVICE_TOKEN` 配置，监听地址通过 `SERVER_ADDRESS` 配置，Nacos 注册地址通过 `NACOS_DISCOVERY_IP` 配置。
+
+## 验证命令
+
+- 后端完整构建及测试：`./mvnw clean verify`。
+- 前端生产构建：`npm run build`。
+- 前端 Playwright 测试：`npm run test:e2e`。

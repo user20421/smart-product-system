@@ -5,10 +5,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.common.exception.BusinessException;
 import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 @Component
@@ -25,6 +28,32 @@ public class RemoteCallExecutor {
             return supplier.get();
         } catch (FeignException exception) {
             throw translate(exception, serviceName);
+        } catch (NoFallbackAvailableException exception) {
+            if (isTimeout(exception)) {
+                throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
+            }
+            if (exception.getCause() instanceof CallNotPermittedException) {
+                throw new BusinessException(
+                        "CIRCUIT_BREAKER_OPEN",
+                        serviceName + "暂时不可用，请稍后重试",
+                        HttpStatus.SERVICE_UNAVAILABLE
+                );
+            }
+            if (exception.getCause() instanceof FeignException feignException) {
+                throw translate(feignException, serviceName);
+            }
+            throw new BusinessException("REMOTE_SERVICE_UNAVAILABLE", serviceName + "暂时不可用", HttpStatus.SERVICE_UNAVAILABLE);
+        } catch (CallNotPermittedException exception) {
+            throw new BusinessException(
+                    "CIRCUIT_BREAKER_OPEN",
+                    serviceName + "暂时不可用，请稍后重试",
+                    HttpStatus.SERVICE_UNAVAILABLE
+            );
+        } catch (RuntimeException exception) {
+            if (!isTimeout(exception)) {
+                throw exception;
+            }
+            throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
         }
     }
 
@@ -33,7 +62,44 @@ public class RemoteCallExecutor {
             runnable.run();
         } catch (FeignException exception) {
             throw translate(exception, serviceName);
+        } catch (NoFallbackAvailableException exception) {
+            if (isTimeout(exception)) {
+                throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
+            }
+            if (exception.getCause() instanceof CallNotPermittedException) {
+                throw new BusinessException(
+                        "CIRCUIT_BREAKER_OPEN",
+                        serviceName + "暂时不可用，请稍后重试",
+                        HttpStatus.SERVICE_UNAVAILABLE
+                );
+            }
+            if (exception.getCause() instanceof FeignException feignException) {
+                throw translate(feignException, serviceName);
+            }
+            throw new BusinessException("REMOTE_SERVICE_UNAVAILABLE", serviceName + "暂时不可用", HttpStatus.SERVICE_UNAVAILABLE);
+        } catch (CallNotPermittedException exception) {
+            throw new BusinessException(
+                    "CIRCUIT_BREAKER_OPEN",
+                    serviceName + "暂时不可用，请稍后重试",
+                    HttpStatus.SERVICE_UNAVAILABLE
+            );
+        } catch (RuntimeException exception) {
+            if (!isTimeout(exception)) {
+                throw exception;
+            }
+            throw new BusinessException("REMOTE_TIMEOUT", serviceName + "响应超时", HttpStatus.GATEWAY_TIMEOUT);
         }
+    }
+
+    private boolean isTimeout(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof TimeoutException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private BusinessException translate(FeignException exception, String serviceName) {

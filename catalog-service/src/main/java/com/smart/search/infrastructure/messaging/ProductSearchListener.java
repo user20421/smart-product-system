@@ -41,7 +41,7 @@ public class ProductSearchListener {
         if ("ON_SHELF".equals(event.product().status())) {
             productSearchService.upsert(event.product());
         } else {
-            productSearchService.delete(Long.valueOf(event.aggregateId()));
+            productSearchService.delete(Long.valueOf(event.aggregateId()), event.product().updatedAt());
         }
         redisTemplate.opsForValue().setIfAbsent(consumptionKey, "1", Duration.ofDays(7));
     }
