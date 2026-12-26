@@ -36,6 +36,14 @@ spring:
           uri: lb://search-service
           predicates:
             - Path=/api/open/products/**
+        - id: member-service
+          uri: lb://member-service
+          predicates:
+            - Path=/api/member/**
+        - id: cart-service
+          uri: lb://cart-service
+          predicates:
+            - Path=/api/cart/**
         - id: inventory-service
           uri: lb://inventory-service
           predicates:

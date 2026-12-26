@@ -76,6 +76,16 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
                         return unauthorized(exchange);
                     }
 
+                    if (requiresMember(request)
+                            && !"MEMBER".equals(jwt.getClaim("userType").asString())) {
+                        return writeError(
+                                exchange,
+                                HttpStatus.FORBIDDEN,
+                                "MEMBER_REQUIRED",
+                                "该功能仅面向普通会员"
+                        );
+                    }
+
                     String requiredPermission = requiredPermission(request);
                     List<String> permissions = jwt.getClaim("permissions").asList(String.class);
                     if (requiredPermission != null && !hasPermission(permissions, requiredPermission)) {
@@ -100,7 +110,14 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         return request.getMethod() == HttpMethod.OPTIONS
                 || path.startsWith("/actuator")
                 || path.startsWith("/api/open/")
-                || (LOGIN_PATH.equals(path) && request.getMethod() == HttpMethod.POST);
+                || (LOGIN_PATH.equals(path) && request.getMethod() == HttpMethod.POST)
+                || (("/api/member/auth/register".equals(path) || "/api/member/auth/login".equals(path))
+                    && request.getMethod() == HttpMethod.POST);
+    }
+
+    private boolean requiresMember(ServerHttpRequest request) {
+        String path = request.getURI().getPath();
+        return path.startsWith("/api/member/") || path.startsWith("/api/cart");
     }
 
     private String requiredPermission(ServerHttpRequest request) {

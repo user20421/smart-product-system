@@ -16,6 +16,11 @@
     <dependencies>
         <dependency>
             <groupId>com.smart</groupId>
+            <artifactId>product-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.smart</groupId>
             <artifactId>common-web</artifactId>
             <version>${project.version}</version>
         </dependency>

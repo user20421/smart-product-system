@@ -3,6 +3,8 @@ package com.smart.product.service;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.exception.BusinessException;
+import com.smart.product.api.dto.SkuDTO;
+import com.smart.product.api.dto.SkuSpecDTO;
 import com.smart.product.controller.admin.request.SkuCreateRequest;
 import com.smart.product.controller.admin.request.SkuSpecRequest;
 import com.smart.product.controller.admin.request.SkuUpdateRequest;
@@ -129,6 +131,31 @@ public class ProductSkuService {
     @Transactional(readOnly = true)
     public SkuResponse getById(Long skuId) {
         return toResponse(getRequiredSku(skuId));
+    }
+
+    @Transactional(readOnly = true)
+    public SkuDTO getInternalSku(Long skuId) {
+        ProductSkuEntity sku = getRequiredSku(skuId);
+        ProductSpuEntity spu = getRequiredSpu(sku.getSpuId());
+        List<SkuSpecDTO> specs = productSkuSpecMapper.selectList(
+                        Wrappers.lambdaQuery(ProductSkuSpecEntity.class)
+                                .eq(ProductSkuSpecEntity::getSkuId, skuId)
+                                .orderByAsc(ProductSkuSpecEntity::getSort)
+                ).stream()
+                .map(spec -> new SkuSpecDTO(spec.getSpecName(), spec.getSpecValue()))
+                .toList();
+        return new SkuDTO(
+                sku.getId(),
+                spu.getId(),
+                spu.getName(),
+                spu.getStatus().getCode(),
+                sku.getSkuNo(),
+                sku.getSkuName(),
+                sku.getPrice(),
+                sku.getImageUrl(),
+                sku.getStatus().getCode(),
+                specs
+        );
     }
 
     @Transactional(readOnly = true)

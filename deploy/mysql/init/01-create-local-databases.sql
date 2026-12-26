@@ -16,4 +16,16 @@ CREATE DATABASE IF NOT EXISTS smart_product_inventory
 CREATE USER IF NOT EXISTS 'inventory_app'@'%' IDENTIFIED BY 'Inventory@123456';
 GRANT ALL PRIVILEGES ON smart_product_inventory.* TO 'inventory_app'@'%';
 
+CREATE DATABASE IF NOT EXISTS smart_product_member
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'member_app'@'%' IDENTIFIED BY 'Member@123456';
+GRANT ALL PRIVILEGES ON smart_product_member.* TO 'member_app'@'%';
+
+CREATE DATABASE IF NOT EXISTS smart_product_cart
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'cart_app'@'%' IDENTIFIED BY 'Cart@123456';
+GRANT ALL PRIVILEGES ON smart_product_cart.* TO 'cart_app'@'%';
+
 FLUSH PRIVILEGES;
