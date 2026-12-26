@@ -1,0 +1,32 @@
+package com.smart.inventory.controller.internal;
+
+import com.smart.inventory.controller.internal.request.InventoryReserveRequest;
+import com.smart.inventory.service.InventoryReservationService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/internal/inventory")
+public class InternalInventoryController {
+
+    private final InventoryReservationService inventoryReservationService;
+
+    public InternalInventoryController(InventoryReservationService inventoryReservationService) {
+        this.inventoryReservationService = inventoryReservationService;
+    }
+
+    @PostMapping("/reservations")
+    public void reserve(@Valid @RequestBody InventoryReserveRequest request) {
+        inventoryReservationService.reserve(request);
+    }
+
+    @DeleteMapping("/reservations/{orderNo}")
+    public void release(@PathVariable String orderNo) {
+        inventoryReservationService.release(orderNo);
+    }
+}

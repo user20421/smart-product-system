@@ -1,0 +1,301 @@
+package com.smart.order.service;
+
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smart.common.api.PageResponse;
+import com.smart.common.exception.BusinessException;
+import com.smart.order.controller.request.CreateOrderRequest;
+import com.smart.order.controller.response.OrderItemResponse;
+import com.smart.order.controller.response.OrderResponse;
+import com.smart.order.domain.enums.OrderStatus;
+import com.smart.order.infrastructure.client.CartClient;
+import com.smart.order.infrastructure.client.InventoryClient;
+import com.smart.order.infrastructure.client.MemberClient;
+import com.smart.order.infrastructure.client.dto.AddressDTO;
+import com.smart.order.infrastructure.client.dto.CartItemDTO;
+import com.smart.order.infrastructure.client.dto.InventoryReserveRequest;
+import com.smart.order.infrastructure.mapper.OrderItemMapper;
+import com.smart.order.infrastructure.mapper.OrderMapper;
+import com.smart.order.infrastructure.po.OrderEntity;
+import com.smart.order.infrastructure.po.OrderItemEntity;
+import com.smart.product.api.ProductClient;
+import com.smart.product.api.dto.SkuDTO;
+import com.smart.product.api.dto.SkuSpecDTO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
+    private final OrderMapper orderMapper;
+    private final OrderItemMapper orderItemMapper;
+    private final OrderPersistenceService orderPersistenceService;
+    private final ProductClient productClient;
+    private final CartClient cartClient;
+    private final MemberClient memberClient;
+    private final InventoryClient inventoryClient;
+    private final RemoteCallExecutor remoteCallExecutor;
+    private final ObjectMapper objectMapper;
+
+    public OrderService(
+            OrderMapper orderMapper,
+            OrderItemMapper orderItemMapper,
+            OrderPersistenceService orderPersistenceService,
+            ProductClient productClient,
+            CartClient cartClient,
+            MemberClient memberClient,
+            InventoryClient inventoryClient,
+            RemoteCallExecutor remoteCallExecutor,
+            ObjectMapper objectMapper
+    ) {
+        this.orderMapper = orderMapper;
+        this.orderItemMapper = orderItemMapper;
+        this.orderPersistenceService = orderPersistenceService;
+        this.productClient = productClient;
+        this.cartClient = cartClient;
+        this.memberClient = memberClient;
+        this.inventoryClient = inventoryClient;
+        this.remoteCallExecutor = remoteCallExecutor;
+        this.objectMapper = objectMapper;
+    }
+
+    public OrderResponse create(Long memberId, CreateOrderRequest request) {
+        OrderEntity existing = findByRequestNo(memberId, request.requestNo().trim());
+        if (existing != null) {
+            clearOrderedItems(existing);
+            return detail(memberId, existing.getId());
+        }
+        AddressDTO address = remoteCallExecutor.call(
+                () -> memberClient.getAddress(memberId, request.addressId()), "会员服务"
+        );
+        List<CartItemDTO> cartItems = remoteCallExecutor.call(
+                () -> cartClient.getSelected(memberId), "购物车服务"
+        );
+        if (cartItems.isEmpty()) {
+            throw new BusinessException("CART_EMPTY", "请先选择要结算的商品", HttpStatus.BAD_REQUEST);
+        }
+
+        OrderEntity order = newOrder(memberId, request, address);
+        List<OrderItemEntity> items = new ArrayList<>();
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        int totalQuantity = 0;
+        for (CartItemDTO cartItem : cartItems) {
+            SkuDTO sku = remoteCallExecutor.call(() -> productClient.getSku(cartItem.skuId()), "商品服务");
+            if (!"ON_SHELF".equals(sku.spuStatus()) || !"ENABLED".equals(sku.status())) {
+                throw new BusinessException("SKU_UNAVAILABLE", "商品“" + sku.skuName() + "”当前不可购买", HttpStatus.CONFLICT);
+            }
+            OrderItemEntity item = newOrderItem(order.getId(), cartItem, sku);
+            items.add(item);
+            totalAmount = totalAmount.add(item.getLineTotal());
+            totalQuantity += item.getQuantity();
+        }
+        order.setTotalAmount(totalAmount);
+        order.setTotalQuantity(totalQuantity);
+
+        try {
+            for (OrderItemEntity item : items) {
+                remoteCallExecutor.run(
+                        () -> inventoryClient.reserve(new InventoryReserveRequest(
+                                memberId, order.getOrderNo(), item.getSkuId(), item.getQuantity()
+                        )),
+                        "库存服务"
+                );
+            }
+            orderPersistenceService.save(order, items);
+        } catch (RuntimeException exception) {
+            releaseAfterFailure(order.getOrderNo(), exception);
+            OrderEntity submitted = findByRequestNo(memberId, order.getRequestNo());
+            if (submitted != null) {
+                clearOrderedItems(submitted);
+                return detail(memberId, submitted.getId());
+            }
+            throw exception;
+        }
+        clearOrderedItems(order);
+        return detail(memberId, order.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderResponse> list(Long memberId, long pageNum, long pageSize, OrderStatus status) {
+        Page<OrderEntity> page = orderMapper.selectPage(
+                new Page<>(pageNum, pageSize),
+                Wrappers.lambdaQuery(OrderEntity.class)
+                        .eq(OrderEntity::getMemberId, memberId)
+                        .eq(status != null, OrderEntity::getStatus, status)
+                        .orderByDesc(OrderEntity::getCreatedAt)
+                        .orderByDesc(OrderEntity::getId)
+        );
+        List<OrderEntity> orders = page.getRecords();
+        Map<Long, List<OrderItemEntity>> itemsByOrder = orders.isEmpty()
+                ? Map.of()
+                : orderItemMapper.selectList(
+                                Wrappers.lambdaQuery(OrderItemEntity.class)
+                                        .in(OrderItemEntity::getOrderId, orders.stream().map(OrderEntity::getId).toList())
+                                        .orderByAsc(OrderItemEntity::getId)
+                        ).stream()
+                        .collect(Collectors.groupingBy(OrderItemEntity::getOrderId));
+        List<OrderResponse> records = orders.stream()
+                .map(order -> toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
+                .toList();
+        return new PageResponse<>(records, page.getTotal(), page.getCurrent(), page.getSize(), page.getPages());
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse detail(Long memberId, Long orderId) {
+        OrderEntity order = getOwnedOrder(memberId, orderId);
+        return toResponse(order, getOrderItems(orderId));
+    }
+
+    public OrderResponse cancel(Long memberId, Long orderId) {
+        OrderEntity order = getOwnedOrder(memberId, orderId);
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return toResponse(order, getOrderItems(orderId));
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new BusinessException("ORDER_NOT_CANCELLABLE", "当前订单状态不允许取消", HttpStatus.CONFLICT);
+        }
+        remoteCallExecutor.run(() -> inventoryClient.release(order.getOrderNo()), "库存服务");
+        orderPersistenceService.cancel(order);
+        return detail(memberId, orderId);
+    }
+
+    private OrderEntity newOrder(
+            Long memberId,
+            CreateOrderRequest request,
+            AddressDTO address
+    ) {
+        OrderEntity order = new OrderEntity();
+        order.setId(IdWorker.getId());
+        order.setOrderNo("ORD" + order.getId());
+        order.setMemberId(memberId);
+        order.setRequestNo(request.requestNo().trim());
+        order.setStatus(OrderStatus.PENDING_PAYMENT);
+        order.setReceiverName(address.receiverName());
+        order.setReceiverPhone(address.receiverPhone());
+        order.setProvince(address.province());
+        order.setCity(address.city());
+        order.setDistrict(address.district());
+        order.setDetail(address.detail());
+        order.setCreatedBy(memberId);
+        order.setUpdatedBy(memberId);
+        order.setVersion(0);
+        order.setDeleted(0);
+        return order;
+    }
+
+    private OrderItemEntity newOrderItem(Long orderId, CartItemDTO cartItem, SkuDTO sku) {
+        OrderItemEntity item = new OrderItemEntity();
+        item.setId(IdWorker.getId());
+        item.setOrderId(orderId);
+        item.setCartItemId(cartItem.id());
+        item.setSkuId(sku.id());
+        item.setSpuId(sku.spuId());
+        item.setSkuNo(sku.skuNo());
+        item.setSkuName(sku.skuName());
+        try {
+            item.setSpecsJson(objectMapper.writeValueAsString(sku.specs()));
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("无法保存SKU规格", exception);
+        }
+        item.setImageUrl(sku.imageUrl());
+        item.setUnitPrice(sku.price());
+        item.setQuantity(cartItem.quantity());
+        item.setLineTotal(sku.price().multiply(BigDecimal.valueOf(cartItem.quantity())));
+        return item;
+    }
+
+    private void clearOrderedItems(OrderEntity order) {
+        List<Long> cartItemIds = getOrderItems(order.getId()).stream()
+                .map(OrderItemEntity::getCartItemId)
+                .toList();
+        if (cartItemIds.isEmpty()) {
+            return;
+        }
+        try {
+            remoteCallExecutor.run(() -> cartClient.removeOrderedItems(order.getMemberId(), cartItemIds), "购物车服务");
+        } catch (RuntimeException exception) {
+            log.warn("订单 {} 已保存，购物车选中项暂未清理", order.getOrderNo(), exception);
+        }
+    }
+
+    private void releaseAfterFailure(String orderNo, RuntimeException originalException) {
+        try {
+            remoteCallExecutor.run(() -> inventoryClient.release(orderNo), "库存服务");
+        } catch (RuntimeException releaseException) {
+            originalException.addSuppressed(releaseException);
+            log.error("订单 {} 创建失败，库存释放需要重试", orderNo, releaseException);
+        }
+    }
+
+    private OrderEntity findByRequestNo(Long memberId, String requestNo) {
+        return orderMapper.selectOne(
+                Wrappers.lambdaQuery(OrderEntity.class)
+                        .eq(OrderEntity::getMemberId, memberId)
+                        .eq(OrderEntity::getRequestNo, requestNo)
+        );
+    }
+
+    private OrderEntity getOwnedOrder(Long memberId, Long orderId) {
+        OrderEntity order = orderMapper.selectOne(
+                Wrappers.lambdaQuery(OrderEntity.class)
+                        .eq(OrderEntity::getId, orderId)
+                        .eq(OrderEntity::getMemberId, memberId)
+        );
+        if (order == null) {
+            throw new BusinessException("ORDER_NOT_FOUND", "订单不存在", HttpStatus.NOT_FOUND);
+        }
+        return order;
+    }
+
+    private List<OrderItemEntity> getOrderItems(Long orderId) {
+        return orderItemMapper.selectList(
+                Wrappers.lambdaQuery(OrderItemEntity.class)
+                        .eq(OrderItemEntity::getOrderId, orderId)
+                        .orderByAsc(OrderItemEntity::getId)
+        );
+    }
+
+    private OrderResponse toResponse(OrderEntity order, List<OrderItemEntity> items) {
+        List<OrderItemResponse> itemResponses = items.stream()
+                .map(item -> OrderItemResponse.fromEntity(item, readSpecs(item.getSpecsJson())))
+                .toList();
+        return new OrderResponse(
+                order.getId(),
+                order.getOrderNo(),
+                order.getStatus(),
+                order.getTotalQuantity(),
+                order.getTotalAmount(),
+                order.getReceiverName(),
+                order.getReceiverPhone(),
+                order.getProvince() + order.getCity() + order.getDistrict() + order.getDetail(),
+                order.getCreatedAt(),
+                order.getCancelledAt(),
+                order.getVersion(),
+                itemResponses
+        );
+    }
+
+    private List<SkuSpecDTO> readSpecs(String json) {
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {
+            });
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("订单SKU规格格式错误", exception);
+        }
+    }
+}

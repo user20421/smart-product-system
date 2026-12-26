@@ -5,7 +5,9 @@ import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum InventoryOperationType {
     INBOUND("INBOUND"),
-    OUTBOUND("OUTBOUND");
+    OUTBOUND("OUTBOUND"),
+    RESERVE("RESERVE"),
+    RELEASE("RELEASE");
 
     @EnumValue
     private final String code;

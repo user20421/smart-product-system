@@ -28,4 +28,10 @@ CREATE DATABASE IF NOT EXISTS smart_product_cart
 CREATE USER IF NOT EXISTS 'cart_app'@'%' IDENTIFIED BY 'Cart@123456';
 GRANT ALL PRIVILEGES ON smart_product_cart.* TO 'cart_app'@'%';
 
+CREATE DATABASE IF NOT EXISTS smart_product_order
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+CREATE USER IF NOT EXISTS 'order_app'@'%' IDENTIFIED BY 'Order@123456';
+GRANT ALL PRIVILEGES ON smart_product_order.* TO 'order_app'@'%';
+
 FLUSH PRIVILEGES;

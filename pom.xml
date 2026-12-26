@@ -25,6 +25,7 @@
         <module>inventory-service</module>
         <module>member-service</module>
         <module>cart-service</module>
+        <module>order-service</module>
         <module>search-service</module>
         <module>gateway</module>
     </modules>

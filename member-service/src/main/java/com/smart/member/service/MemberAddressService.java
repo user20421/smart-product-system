@@ -100,6 +100,11 @@ public class MemberAddressService {
         return AddressResponse.fromEntity(getOwnedAddress(addressId, memberId));
     }
 
+    @Transactional(readOnly = true)
+    public AddressResponse getForOrder(Long memberId, Long addressId) {
+        return AddressResponse.fromEntity(getOwnedAddress(addressId, memberId));
+    }
+
     private MemberAddressEntity getOwnedAddress(Long addressId, Long memberId) {
         MemberAddressEntity entity = memberAddressMapper.selectOne(
                 Wrappers.lambdaQuery(MemberAddressEntity.class)

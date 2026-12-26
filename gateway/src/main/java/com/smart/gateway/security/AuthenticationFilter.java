@@ -53,6 +53,9 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         if (isPublicRequest(request, path)) {
             return chain.filter(sanitize(exchange));
         }
+        if (path.startsWith("/api/internal/")) {
+            return writeError(exchange, HttpStatus.FORBIDDEN, "INTERNAL_API", "内部接口不对外开放");
+        }
 
         String authorization = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authorization == null || !authorization.startsWith("Bearer ")) {
@@ -117,7 +120,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
 
     private boolean requiresMember(ServerHttpRequest request) {
         String path = request.getURI().getPath();
-        return path.startsWith("/api/member/") || path.startsWith("/api/cart");
+        return path.startsWith("/api/member/") || path.startsWith("/api/cart") || path.startsWith("/api/orders");
     }
 
     private String requiredPermission(ServerHttpRequest request) {

@@ -97,6 +97,30 @@ public class CartService {
         return new CartResponse(items, totalQuantity, totalAmount, selectedQuantity, selectedAmount);
     }
 
+    @Transactional(readOnly = true)
+    public List<CartItemResponse> getSelectedForOrder(Long memberId) {
+        return cartItemMapper.selectList(
+                        Wrappers.lambdaQuery(CartItemEntity.class)
+                                .eq(CartItemEntity::getMemberId, memberId)
+                                .eq(CartItemEntity::getSelected, true)
+                                .orderByAsc(CartItemEntity::getId)
+                ).stream()
+                .map(CartItemResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void removeOrderedItems(Long memberId, List<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
+        cartItemMapper.delete(
+                Wrappers.lambdaQuery(CartItemEntity.class)
+                        .eq(CartItemEntity::getMemberId, memberId)
+                        .in(CartItemEntity::getId, itemIds)
+        );
+    }
+
     private SkuDTO getAvailableSku(Long skuId) {
         try {
             SkuDTO sku = productClient.getSku(skuId);
