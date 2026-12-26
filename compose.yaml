@@ -8,9 +8,9 @@ services:
     environment:
       TZ: Asia/Shanghai
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-Root@123456}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_product}
-      MYSQL_USER: ${MYSQL_USER:-smart_product}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-Smart@123456}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_product_catalog}
+      MYSQL_USER: ${MYSQL_USER:-catalog_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-Catalog@123456}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci

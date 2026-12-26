@@ -22,9 +22,9 @@ spring:
         group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:smart_product}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${MYSQL_USER:smart_product}
-    password: ${MYSQL_PASSWORD:Smart@123456}
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:smart_product_catalog}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:catalog_app}
+    password: ${MYSQL_PASSWORD:Catalog@123456}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
