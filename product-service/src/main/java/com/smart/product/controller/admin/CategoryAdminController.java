@@ -1,6 +1,6 @@
 package com.smart.product.controller.admin;
 
-import com.smart.product.common.api.ApiResponse;
+import com.smart.common.api.ApiResponse;
 import com.smart.product.controller.admin.request.CategoryCreateRequest;
 import com.smart.product.controller.admin.request.CategoryUpdateRequest;
 import com.smart.product.controller.admin.response.CategoryResponse;

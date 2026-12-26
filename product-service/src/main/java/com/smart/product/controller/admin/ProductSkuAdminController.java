@@ -1,6 +1,6 @@
 package com.smart.product.controller.admin;
 
-import com.smart.product.common.api.ApiResponse;
+import com.smart.common.api.ApiResponse;
 import com.smart.product.controller.admin.request.SkuCreateRequest;
 import com.smart.product.controller.admin.request.SkuUpdateRequest;
 import com.smart.product.controller.admin.response.SkuResponse;

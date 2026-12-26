@@ -1,8 +1,10 @@
 package com.smart.system;
 
 import org.springframework.boot.SpringApplication;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+@MapperScan("com.smart.system.infrastructure.mapper")
 @SpringBootApplication
 public class SystemServiceApplication {
 

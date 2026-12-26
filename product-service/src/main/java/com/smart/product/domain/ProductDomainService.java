@@ -1,6 +1,6 @@
 package com.smart.product.domain;
 
-import com.smart.product.common.exception.BusinessException;
+import com.smart.common.exception.BusinessException;
 import com.smart.product.domain.enums.BrandStatus;
 import com.smart.product.domain.enums.CategoryStatus;
 import com.smart.product.domain.enums.ProductStatus;

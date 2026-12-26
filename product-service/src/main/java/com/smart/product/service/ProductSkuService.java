@@ -2,7 +2,7 @@ package com.smart.product.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.smart.product.common.exception.BusinessException;
+import com.smart.common.exception.BusinessException;
 import com.smart.product.controller.admin.request.SkuCreateRequest;
 import com.smart.product.controller.admin.request.SkuSpecRequest;
 import com.smart.product.controller.admin.request.SkuUpdateRequest;

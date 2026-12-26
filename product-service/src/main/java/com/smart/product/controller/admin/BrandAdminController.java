@@ -1,7 +1,7 @@
 package com.smart.product.controller.admin;
 
-import com.smart.product.common.api.ApiResponse;
-import com.smart.product.common.api.PageResponse;
+import com.smart.common.api.ApiResponse;
+import com.smart.common.api.PageResponse;
 import com.smart.product.controller.admin.request.BrandCreateRequest;
 import com.smart.product.controller.admin.request.BrandUpdateRequest;
 import com.smart.product.controller.admin.response.BrandResponse;

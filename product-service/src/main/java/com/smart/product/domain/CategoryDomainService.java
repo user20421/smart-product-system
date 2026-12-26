@@ -1,6 +1,6 @@
 package com.smart.product.domain;
 
-import com.smart.product.common.exception.BusinessException;
+import com.smart.common.exception.BusinessException;
 import com.smart.product.domain.enums.CategoryStatus;
 import com.smart.product.infrastructure.po.CategoryEntity;
 import org.springframework.http.HttpStatus;

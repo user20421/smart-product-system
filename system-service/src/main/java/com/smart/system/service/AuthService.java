@@ -3,7 +3,7 @@ package com.smart.system.service;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.smart.system.common.exception.BusinessException;
+import com.smart.common.exception.BusinessException;
 import com.smart.system.controller.request.LoginRequest;
 import com.smart.system.controller.response.LoginResponse;
 import com.smart.system.controller.response.UserProfileResponse;

@@ -2,6 +2,7 @@ package com.smart.gateway.security;
 
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.smart.common.api.ApiResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -19,7 +20,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.time.Instant;
 import java.util.List;
 
 @Component
@@ -175,9 +175,7 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         try {
-            byte[] body = objectMapper.writeValueAsBytes(
-                    new ErrorResponse(code, message, null, Instant.now())
-            );
+            byte[] body = objectMapper.writeValueAsBytes(ApiResponse.error(code, message));
             DataBuffer buffer = response.bufferFactory().wrap(body);
             return response.writeWith(Mono.just(buffer));
         } catch (JsonProcessingException exception) {
@@ -186,8 +184,5 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
     }
 
     private static final class InvalidSessionException extends RuntimeException {
-    }
-
-    private record ErrorResponse(String code, String message, Object data, Instant timestamp) {
     }
 }

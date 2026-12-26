@@ -18,6 +18,7 @@
     <name>smart-product-system</name>
 
     <modules>
+        <module>smart-product-common</module>
         <module>product-service</module>
         <module>system-service</module>
         <module>inventory-service</module>

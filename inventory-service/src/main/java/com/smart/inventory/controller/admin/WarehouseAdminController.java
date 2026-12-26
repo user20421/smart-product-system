@@ -1,6 +1,6 @@
 package com.smart.inventory.controller.admin;
 
-import com.smart.inventory.common.api.ApiResponse;
+import com.smart.common.api.ApiResponse;
 import com.smart.inventory.controller.admin.response.WarehouseResponse;
 import com.smart.inventory.service.WarehouseService;
 import org.springframework.web.bind.annotation.GetMapping;

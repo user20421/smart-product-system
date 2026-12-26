@@ -1,6 +1,6 @@
 package com.smart.inventory.domain;
 
-import com.smart.inventory.common.exception.BusinessException;
+import com.smart.common.exception.BusinessException;
 import com.smart.inventory.domain.enums.InventoryOperationType;
 import com.smart.inventory.infrastructure.po.InventoryFlowEntity;
 import org.springframework.http.HttpStatus;

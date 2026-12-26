@@ -1,7 +1,7 @@
 package com.smart.inventory.controller.admin;
 
-import com.smart.inventory.common.api.ApiResponse;
-import com.smart.inventory.common.api.PageResponse;
+import com.smart.common.api.ApiResponse;
+import com.smart.common.api.PageResponse;
 import com.smart.inventory.controller.admin.request.StockAdjustRequest;
 import com.smart.inventory.controller.admin.response.InventoryFlowResponse;
 import com.smart.inventory.controller.admin.response.InventoryStockResponse;

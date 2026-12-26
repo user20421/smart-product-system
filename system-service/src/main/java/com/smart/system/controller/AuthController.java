@@ -1,6 +1,6 @@
 package com.smart.system.controller;
 
-import com.smart.system.common.api.ApiResponse;
+import com.smart.common.api.ApiResponse;
 import com.smart.system.controller.request.LoginRequest;
 import com.smart.system.controller.response.LoginResponse;
 import com.smart.system.controller.response.UserProfileResponse;
