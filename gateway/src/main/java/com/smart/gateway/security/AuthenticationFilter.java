@@ -115,6 +115,8 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             domain = "category";
         } else if (path.startsWith("/api/admin/brands")) {
             domain = "brand";
+        } else if (path.startsWith("/api/admin/inventory") || path.startsWith("/api/admin/warehouses")) {
+            domain = "inventory";
         }
         if (domain == null) {
             return null;

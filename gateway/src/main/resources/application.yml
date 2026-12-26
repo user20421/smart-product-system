@@ -32,6 +32,10 @@ spring:
           uri: lb://system-service
           predicates:
             - Path=/api/auth/**,/api/admin/users/**
+        - id: inventory-service
+          uri: lb://inventory-service
+          predicates:
+            - Path=/api/admin/inventory/**,/api/admin/warehouses/**
         - id: product-service
           uri: lb://product-service
           predicates:

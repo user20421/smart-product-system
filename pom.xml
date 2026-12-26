@@ -20,6 +20,7 @@
     <modules>
         <module>product-service</module>
         <module>system-service</module>
+        <module>inventory-service</module>
         <module>gateway</module>
     </modules>
 
