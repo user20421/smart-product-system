@@ -64,6 +64,8 @@ spring:
           uri: lb://ai-service
           predicates:
             - Path=/api/member/ai/**
+          metadata:
+            response-timeout: 60000
         - id: user-service
           uri: lb://user-service
           predicates:
