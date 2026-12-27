@@ -60,6 +60,10 @@ spring:
         connect-timeout: 3000
         response-timeout: 10s
       routes:
+        - id: ai-service
+          uri: lb://ai-service
+          predicates:
+            - Path=/api/member/ai/**
         - id: user-service
           uri: lb://user-service
           predicates:

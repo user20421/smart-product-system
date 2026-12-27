@@ -149,6 +149,28 @@ services:
       inventory-service:
         condition: service_healthy
 
+  ai-service:
+    <<: *backend-defaults
+    image: smart-product/ai-service:local
+    container_name: smart-product-ai-service
+    build:
+      <<: *backend-build
+      args:
+        <<: *backend-build-args
+        JAR_FILE: ai-service/target/ai-service-0.0.1-SNAPSHOT.jar
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8088"
+      NACOS_DISCOVERY_IP: ai-service
+      ALIYUN_API_KEY: ${ALIYUN_API_KEY:?ALIYUN_API_KEY is required for ai-service}
+    depends_on:
+      nacos:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+
   gateway:
     <<: *backend-defaults
     image: smart-product/gateway:local
@@ -174,6 +196,8 @@ services:
       inventory-service:
         condition: service_healthy
       order-service:
+        condition: service_healthy
+      ai-service:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
