@@ -210,6 +210,8 @@ def verify(state):
         'flows': flows,
     }
     assert int(payment[0]) == paid_orders, result
+    if member_order_counts[1] != '0':
+        assert int(member_order_counts[2]) == 1, result
     assert reserved_quantity == created_quantity, result
     assert deducted_quantity == paid_quantity, result
     assert stock == expected_stock, result
@@ -286,11 +288,12 @@ def run(mode, user_count):
     if mode == 'smoke':
         stages = [{'duration': '5s', 'target': 2}, {'duration': '5s', 'target': 2}]
     else:
+        peak_rate = 18 if mode == 'sentinel' else 20
         stages = [
-            {'duration': '15s', 'target': 20},
-            {'duration': '20s', 'target': 50},
-            {'duration': '20s', 'target': 100},
-            {'duration': '15s', 'target': 100},
+            {'duration': '15s', 'target': 5},
+            {'duration': '20s', 'target': 10},
+            {'duration': '20s', 'target': peak_rate},
+            {'duration': '15s', 'target': peak_rate},
         ]
     if os.environ.get('LOAD_STAGES'):
         stages = json.loads(os.environ['LOAD_STAGES'])
@@ -304,6 +307,8 @@ def run(mode, user_count):
         'BASE_URL': 'http://host.docker.internal:8080',
         'FIXTURE': f'/scripts/work/{run_id}.json',
         'STAGES': json.dumps(stages),
+        'PRE_ALLOCATED_VUS': '4' if mode == 'smoke' else '50',
+        'MAX_VUS': '8' if mode == 'smoke' else '100',
         'ENABLE_AUTH': 'true' if mode == 'sentinel' else 'false',
     })
     command = [
@@ -314,6 +319,8 @@ def run(mode, user_count):
         '-e', 'BASE_URL=http://host.docker.internal:8080',
         '-e', f'FIXTURE=/scripts/work/{run_id}.json',
         '-e', f'STAGES={json.dumps(stages)}',
+        '-e', f'PRE_ALLOCATED_VUS={environment["PRE_ALLOCATED_VUS"]}',
+        '-e', f'MAX_VUS={environment["MAX_VUS"]}',
         '-e', f'ENABLE_AUTH={environment["ENABLE_AUTH"]}',
         K6_IMAGE, 'run',
         f'--summary-export=/out/{run_id}.json',
@@ -338,6 +345,9 @@ def run(mode, user_count):
             'mode': mode,
             'stages': stages,
             'requests': metric(summary, 'http_reqs', 'count'),
+            'httpRequestsPerSecond': metric(summary, 'http_reqs', 'rate'),
+            'droppedIterations': metric(summary, 'dropped_iterations', 'count'),
+            'missingUser': metric(summary, 'missing_user', 'count'),
             'iterations': metric(summary, 'iterations', 'count'),
             'commerceFailureRate': metric(summary, 'http_req_failed{scenario:commerce}'),
             'commerceCheckRate': metric(summary, 'checks{scenario:commerce}'),
@@ -381,7 +391,7 @@ def main():
             cleanup(json.loads(path.read_text(encoding='utf-8')))
             print(f'已清理 {path.stem} 的压测数据')
         return
-    user_count = args.users or (4 if args.mode == 'smoke' else (500 if args.mode == 'sentinel' else 100))
+    user_count = args.users or (8 if args.mode == 'smoke' else (200 if args.mode == 'sentinel' else 100))
     if user_count < 1 or user_count > 500:
         raise ValueError('临时会员数量需在 1 到 500 之间')
     run(args.mode, user_count)

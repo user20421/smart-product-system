@@ -25,18 +25,24 @@ let missingUserLogged = false;
 
 const scenarios = {
   commerce: {
-    executor: 'ramping-vus',
-    startVUs: 0,
+    executor: 'ramping-arrival-rate',
+    startRate: 0,
+    timeUnit: '1s',
+    preAllocatedVUs: Number(__ENV.PRE_ALLOCATED_VUS),
+    maxVUs: Number(__ENV.MAX_VUS),
     stages,
-    gracefulRampDown: '5s',
+    gracefulStop: '10s',
     exec: 'commerce',
   },
 };
 if (authEnabled) {
   scenarios.auth = {
-    executor: 'constant-vus',
-    vus: 10,
-    duration: '20s',
+    executor: 'constant-arrival-rate',
+    rate: 10,
+    timeUnit: '1s',
+    duration: '10s',
+    preAllocatedVUs: 5,
+    maxVUs: 10,
     startTime: '10s',
     exec: 'auth',
   };
@@ -45,6 +51,8 @@ if (authEnabled) {
 export const options = {
   scenarios,
   thresholds: {
+    http_reqs: ['rate<=105'],
+    dropped_iterations: ['count==0'],
     'http_req_failed{scenario:commerce}': ['rate<0.01'],
     'checks{scenario:commerce}': ['rate>0.99'],
     orders_paid: ['count>0'],
@@ -76,6 +84,10 @@ function headers(token) {
   };
 }
 
+function pause() {
+  sleep(0.5 + Math.random() * 1.5);
+}
+
 export function commerce() {
   const user = users[exec.vu.idInTest - 1];
   if (!user) {
@@ -84,7 +96,7 @@ export function commerce() {
       missingUserLogged = true;
       console.error(`invalid user mapping: idInTest=${exec.vu.idInTest}, idInScenario=${exec.vu.idInTest}, vu=${__VU}`);
     }
-    sleep(0.1);
+    pause();
     return;
   }
   const searchResponse = http.get(`${baseUrl}/api/open/products/search?keyword=${encodeURIComponent('华为')}&pageNum=1&pageSize=1`, {
@@ -104,7 +116,7 @@ export function commerce() {
   });
   if (!searchOk || !promotionOk) {
     commerceFailures.add(1);
-    sleep(0.1);
+    pause();
     return;
   }
 
@@ -114,7 +126,7 @@ export function commerce() {
   });
   if (!successful(cartResponse)) {
     commerceFailures.add(1);
-    sleep(0.1);
+    pause();
     return;
   }
 
@@ -141,7 +153,7 @@ export function commerce() {
       console.error(`create order failed: status=${createResponse.status}, body=${createResponse.body}`);
     }
     commerceFailures.add(1);
-    sleep(0.1);
+    pause();
     return;
   }
   ordersCreated.add(1);
@@ -158,11 +170,11 @@ export function commerce() {
     'order is paid': data => data && data.status === 'PAID',
   })) {
     commerceFailures.add(1);
-    sleep(0.1);
+    pause();
     return;
   }
   ordersPaid.add(1);
-  sleep(0.1);
+  pause();
 }
 
 export function auth() {
@@ -179,5 +191,5 @@ export function auth() {
   } else if (response.status !== 200 || !successful(response)) {
     authUnexpected.add(1);
   }
-  sleep(0.05);
+  sleep(0.1 + Math.random() * 0.2);
 }
