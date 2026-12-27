@@ -8,6 +8,7 @@ import com.smart.ai.chat.intent.FastIntentService;
 import com.smart.ai.chat.intent.IntentClassificationService;
 import com.smart.ai.chat.intent.IntentName;
 import com.smart.ai.chat.intent.IntentResponse;
+import com.smart.ai.chat.action.PendingActionService;
 import com.smart.ai.chat.intent.IntentValidator;
 import com.smart.ai.chat.model.ChatIntent;
 import org.slf4j.Logger;
@@ -31,19 +32,22 @@ public class ChatService {
     private final BusinessIntentService businessIntentService;
     private final ChatMemoryService chatMemoryService;
     private final ConversationContextService contextService;
+    private final PendingActionService pendingActionService;
 
     public ChatService(
             FastIntentService fastIntentService,
             IntentClassificationService classificationService,
             BusinessIntentService businessIntentService,
             ChatMemoryService chatMemoryService,
-            ConversationContextService contextService
+            ConversationContextService contextService,
+            PendingActionService pendingActionService
     ) {
         this.fastIntentService = fastIntentService;
         this.classificationService = classificationService;
         this.businessIntentService = businessIntentService;
         this.chatMemoryService = chatMemoryService;
         this.contextService = contextService;
+        this.pendingActionService = pendingActionService;
     }
 
     public ChatResponse chat(Long memberId, ChatRequest request) {
@@ -86,7 +90,7 @@ public class ChatService {
         }
 
         try {
-            BusinessResult result = businessIntentService.handle(memberId, intent);
+            BusinessResult result = businessIntentService.handle(memberId, conversationId, intent);
             contextService.remember(memberId, conversationId, result.intent(), result.products(), result.orders());
             chatMemoryService.append(memberId, conversationId, new UserMessage(text), new AssistantMessage(result.answer()));
             return new ChatResponse(
@@ -96,7 +100,8 @@ public class ChatService {
                     result.products(),
                     result.orders(),
                     result.truncated(),
-                    result.viewAllUrl()
+                    result.viewAllUrl(),
+                    result.action()
             );
         } catch (RuntimeException exception) {
             log.warn("Business intent execution failed: {}", exception.getClass().getSimpleName());
@@ -108,10 +113,11 @@ public class ChatService {
     public void clearConversation(Long memberId, String conversationId) {
         chatMemoryService.clear(memberId, conversationId);
         contextService.clear(memberId, conversationId);
+        pendingActionService.cancelForConversation(memberId, conversationId);
     }
 
     private ChatResponse respond(Long memberId, String conversationId, String text, ChatIntent intent, String answer) {
         chatMemoryService.append(memberId, conversationId, new UserMessage(text), new AssistantMessage(answer));
-        return new ChatResponse(conversationId, intent, answer, List.of(), List.of(), false, null);
+        return new ChatResponse(conversationId, intent, answer, List.of(), List.of(), false, null, null);
     }
 }

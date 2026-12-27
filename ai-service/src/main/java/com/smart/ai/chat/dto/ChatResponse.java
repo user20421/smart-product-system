@@ -13,6 +13,7 @@ public record ChatResponse(
         List<ProductSearchDTO> products,
         List<OrderSummaryDTO> orders,
         boolean truncated,
-        String viewAllUrl
+        String viewAllUrl,
+        CartActionDTO action
 ) {
 }

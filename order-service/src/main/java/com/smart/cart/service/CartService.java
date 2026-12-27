@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.exception.BusinessException;
 import com.smart.cart.controller.request.AddCartItemRequest;
 import com.smart.cart.controller.request.UpdateCartItemRequest;
+import com.smart.cart.controller.response.CartAddResult;
 import com.smart.cart.controller.response.CartItemResponse;
 import com.smart.cart.controller.response.CartResponse;
 import com.smart.cart.infrastructure.mapper.CartItemMapper;
@@ -58,6 +59,26 @@ public class CartService {
             cartItemMapper.insert(entity);
         }
         return getCart(memberId);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public CartAddResult addItemOnce(Long memberId, AddCartItemRequest request) {
+        if (findByMemberAndSku(memberId, request.skuId()) != null) {
+            return new CartAddResult(false, getCart(memberId));
+        }
+        SkuDTO sku = getAvailableSku(request.skuId());
+        CartItemEntity entity = new CartItemEntity();
+        entity.setId(IdWorker.getId());
+        entity.setMemberId(memberId);
+        entity.setSkuId(sku.id());
+        entity.setSkuName(sku.skuName());
+        entity.setSkuPrice(sku.price());
+        entity.setImageUrl(sku.imageUrl());
+        entity.setQuantity(request.quantity());
+        entity.setSelected(true);
+        entity.setVersion(0);
+        cartItemMapper.insert(entity);
+        return new CartAddResult(true, getCart(memberId));
     }
 
     @Transactional(rollbackFor = Exception.class)

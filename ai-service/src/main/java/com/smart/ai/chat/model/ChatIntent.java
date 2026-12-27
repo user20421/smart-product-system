@@ -6,6 +6,7 @@ public enum ChatIntent {
     PRODUCT_DETAIL,
     ORDER_SEARCH,
     ORDER_DETAIL,
+    CART_ADD_PREVIEW,
     NO_ACTION,
     MULTIPLE_INTENT,
     GENERAL_CHAT,

@@ -2,11 +2,14 @@ package com.smart.ai.chat.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.ai.chat.dto.ChatRequest;
+import com.smart.ai.chat.action.CartActionService;
+import com.smart.ai.chat.action.PendingActionService;
 import com.smart.ai.chat.intent.BusinessIntentService;
 import com.smart.ai.chat.intent.FastIntentService;
 import com.smart.ai.chat.intent.IntentClassificationService;
 import com.smart.ai.chat.model.ChatIntent;
 import com.smart.ai.order.OrderClient;
+import com.smart.ai.order.OrderCartClient;
 import com.smart.ai.order.OrderQueryService;
 import com.smart.ai.order.dto.OrderDTO;
 import com.smart.ai.order.dto.OrderItemDTO;
@@ -62,6 +65,8 @@ class ChatServiceTest {
     private MemberProfileClient memberProfileClient;
     @Mock
     private OrderClient orderClient;
+    @Mock
+    private OrderCartClient orderCartClient;
 
     private ChatService chatService;
     private ChatMemoryService memoryService;
@@ -70,16 +75,23 @@ class ChatServiceTest {
     void setUp() {
         memoryService = new ChatMemoryService();
         ConversationContextService contextService = new ConversationContextService(new ObjectMapper());
+        PendingActionService pendingActionService = new PendingActionService();
         chatService = new ChatService(
                 new FastIntentService(),
                 new IntentClassificationService(ChatClient.builder(chatModel), memoryService, contextService),
                 new BusinessIntentService(
                         new MemberProfileService(memberProfileClient),
                         new ProductQueryService(storefrontProductClient, promotionClient),
-                        new OrderQueryService(orderClient)
+                        new OrderQueryService(orderClient),
+                        new CartActionService(
+                                new ProductQueryService(storefrontProductClient, promotionClient),
+                                storefrontProductClient, promotionClient, orderCartClient,
+                                pendingActionService, memoryService
+                        )
                 ),
                 memoryService,
-                contextService
+                contextService,
+                pendingActionService
         );
     }
 

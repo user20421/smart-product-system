@@ -1,5 +1,6 @@
 package com.smart.ai.chat.intent;
 
+import com.smart.ai.chat.action.CartActionService;
 import com.smart.ai.chat.model.ChatIntent;
 import com.smart.ai.order.OrderQueryService;
 import com.smart.ai.tool.MemberProfileService;
@@ -18,18 +19,21 @@ public class BusinessIntentService {
     private final MemberProfileService memberProfileService;
     private final ProductQueryService productQueryService;
     private final OrderQueryService orderQueryService;
+    private final CartActionService cartActionService;
 
     public BusinessIntentService(
             MemberProfileService memberProfileService,
             ProductQueryService productQueryService,
-            OrderQueryService orderQueryService
+            OrderQueryService orderQueryService,
+            CartActionService cartActionService
     ) {
         this.memberProfileService = memberProfileService;
         this.productQueryService = productQueryService;
         this.orderQueryService = orderQueryService;
+        this.cartActionService = cartActionService;
     }
 
-    public BusinessResult handle(Long memberId, IntentResponse response) {
+    public BusinessResult handle(Long memberId, String conversationId, IntentResponse response) {
         if (response.count() == null || response.count() != 1) {
             throw new IllegalArgumentException("只允许单一业务意图");
         }
@@ -40,6 +44,7 @@ public class BusinessIntentService {
             case PRODUCT_DETAIL -> productDetail(response.params());
             case ORDER_QUERY_RECENT -> recentOrders(memberId, response.params());
             case ORDER_QUERY_DETAIL -> orderDetail(memberId, response.params());
+            case CART_ADD_PREVIEW -> cartActionService.prepare(memberId, conversationId, response.params());
             default -> throw new IllegalArgumentException("不支持的业务意图");
         };
     }
