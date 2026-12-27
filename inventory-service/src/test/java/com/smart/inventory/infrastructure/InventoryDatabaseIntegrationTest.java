@@ -60,7 +60,7 @@ class InventoryDatabaseIntegrationTest extends MySqlTestSupport {
         InventoryStockEntity reserved = inventoryStockMapper.selectById(stock.getId());
         assertEquals(7L, reserved.getAvailableQty());
         assertEquals(3L, reserved.getLockedQty());
-        assertEquals("4", flyway.info().current().getVersion().getVersion());
+        assertEquals("5", flyway.info().current().getVersion().getVersion());
 
         assertEquals(1, inventoryStockMapper.releaseStock(warehouse.getId(), 1001L, 2L, 1001L));
         assertEquals(1, inventoryStockMapper.deductLockedStock(warehouse.getId(), 1001L, 1L, 1001L));

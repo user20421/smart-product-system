@@ -1,6 +1,7 @@
 package com.smart.inventory.api;
 
 import com.smart.inventory.api.dto.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryRestockRequest;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,4 +19,7 @@ public interface InventoryClient {
 
     @PostMapping("/reservations/{orderNo}/deduction")
     void deduct(@PathVariable("orderNo") String orderNo);
+
+    @PostMapping("/restocks")
+    void restock(@RequestBody InventoryRestockRequest request);
 }

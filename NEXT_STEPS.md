@@ -4,13 +4,14 @@
 
 - `user-service`：统一管理后台用户、普通会员、登录鉴权和收货地址，端口 `8082`。
 - `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，本地默认 `SEARCH_BACKEND=mysql`，`prod` 默认 `elasticsearch`；ES 模式通过 RabbitMQ 同步搜索索引。
-- `order-service`：统一管理购物车、订单、模拟支付和超时取消，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。
-- `inventory-service`：独立负责库存预占、释放和支付后扣减，端口 `8083`。
+- `order-service`：统一管理购物车、订单、模拟支付、超时取消、发货、确认收货和售后，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。系统自动生成智能物流与唯一运单号，会员可按商品和数量申请整单或部分退款，管理员按整份申请审批。
+- `inventory-service`：独立负责库存预占、释放、支付后扣减和售后按量回补，端口 `8083`；库存流水与售后单号保证回补幂等，累计回补不超过原扣减数量。
 - `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
 - `common-test` 提供统一的集成测试资源生命周期：默认复用开发容器，每个测试类使用独立 MySQL 数据库及账号、Redis 前缀、RabbitMQ Virtual Host 及账号、Elasticsearch 索引、Nacos 配置组和 MinIO 桶；测试结束后自动清理，超过 24 小时的异常残留由后续测试清理。
 - 数据库：会员与地址归入 `smart_product_system`，购物车与订单归入 `smart_product_order`；旧会员库和购物车库保留为迁移备份。
-- 全新数据库：用户服务通过 `V2_1` 迁移确保只读角色存在，既有 `V3` 脚本保持不变；`V5` 本地种子幂等补齐库存查看授权，当前开发库的迁移校验已修复。
+- 用户角色：仅保留一个固定管理员账号 `admin` 和多个普通会员，不开放新增管理员；`V6` 迁移删除 `viewer` 账号、角色及其权限关联，既有历史迁移脚本保持不变。
 - 超时取消：RabbitMQ TTL + 死信队列触发取消，数据库定时扫描兜底，状态 CAS 和库存流水保证幂等。
+- 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
 - 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
 - Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；MySQL 模式直接查询最新商品数据，不生成搜索事件。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
@@ -21,13 +22,13 @@
 - 图片存储：商品和 SKU 图片通过 `catalog-service` 上传至 MinIO，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和持久化数据卷。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
 - 生产配置：五个服务均提供 `application-prod.yml`，数据库、中间件地址和凭证通过环境变量注入，`prod` 不加载 `local` 种子数据。
 - 可观测性：使用 SkyWalking OAP/UI `10.4.0`、Java Agent `9.8.0` 和 Logstash Encoder `8.1`；本地日志包含 TID，生产日志输出带 TraceId 的 JSON，遥测数据保存到 Elasticsearch 的 `smart-product` 命名空间。SkyWalking 容器与 Agent 均为按需启用。
-- 自动化测试：后端默认无 ES 模式执行 35 个测试，启用 ES 时执行 39 个测试，覆盖 MySQL 搜索、ES 与 MQ 联动及启动补偿、订单库存、Sentinel 和 Gateway；另有 2 个 MinIO 实际上传测试按需启用。前端 2 个 Playwright 测试覆盖商城搜索和登录路由拦截。
+- 自动化测试：后端默认无 ES 模式执行 39 个测试，启用 ES 时执行 43 个测试，覆盖 MySQL 搜索、ES 与 MQ 联动及启动补偿、订单履约与售后、库存回补、Sentinel 和 Gateway；另有 2 个 MinIO 实际上传测试按需启用。前端 5 个 Playwright 测试覆盖商城搜索、登录拦截、管理员发货与售后审核、会员确认收货及部分退款。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
-- 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；临时测试数据已清理，现有会员及订单已保留。
+- 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；发货、确认收货、整单/部分退款、重复审批、库存回补和真实 HTTP 履约售后闭环也已验证；临时测试数据已清理，现有会员及订单已保留。
 
 ## 后续开发顺序
 
-1. 按需补充订单发货、确认收货和售后等业务。
+1. 后续引入商品或查询缓存时，同步设计缓存穿透、击穿和雪崩防护；高并发与长时间连续运行的专项压测另行开展。
 
 ## 恢复开发
 
@@ -37,7 +38,7 @@
 4. 在前端目录执行 `npm run dev`。
 5. 后台入口：`http://127.0.0.1:5173/admin/login`，商城入口：`http://127.0.0.1:5173/storefront`。
 6. 会员注册入口：`http://127.0.0.1:5173/member/register`，购物车入口：`http://127.0.0.1:5173/cart`，订单入口：`http://127.0.0.1:5173/orders`。
-7. 本地管理员：`admin / Admin@123456`，只读账号：`viewer / Viewer@123456`。
+7. 本地唯一管理员：`admin / Admin@123456`；普通会员通过注册页面创建账号，不再提供 viewer。
 8. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
 9. 支付恢复默认扫描 1 分钟未更新的 `PAYING` 订单，可通过 `ORDER_PAYMENT_RECOVERY_STALE_AFTER` 和 `ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS` 调整。
 10. 内部服务凭证通过 `INTERNAL_SERVICE_TOKEN` 配置，监听地址通过 `SERVER_ADDRESS` 配置，Nacos 注册地址通过 `NACOS_DISCOVERY_IP` 配置。

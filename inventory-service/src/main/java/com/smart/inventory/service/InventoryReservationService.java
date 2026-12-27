@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.exception.BusinessException;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryRestockRequest;
 import com.smart.inventory.domain.InventoryDomainService;
 import com.smart.inventory.domain.enums.InventoryOperationType;
 import com.smart.inventory.infrastructure.mapper.InventoryFlowMapper;
@@ -172,6 +173,61 @@ public class InventoryReservationService {
                     afterStock
             );
         }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void restock(InventoryRestockRequest request) {
+        List<InventoryFlowEntity> deductions = inventoryFlowMapper.selectList(
+                Wrappers.lambdaQuery(InventoryFlowEntity.class)
+                        .eq(InventoryFlowEntity::getBizType, ORDER_BIZ_TYPE)
+                        .eq(InventoryFlowEntity::getOperationType, InventoryOperationType.DEDUCT)
+                        .eq(InventoryFlowEntity::getRemark, request.orderNo())
+                        .eq(InventoryFlowEntity::getSkuId, request.skuId())
+        );
+        if (deductions.isEmpty()) {
+            throw new BusinessException("INVENTORY_DEDUCTION_NOT_FOUND", "未找到原订单库存扣减记录", HttpStatus.CONFLICT);
+        }
+        Long warehouseId = deductions.get(0).getWarehouseId();
+        String requestNo = request.afterSaleNo() + ":T:" + request.skuId();
+        InventoryFlowEntity existing = getFlow(requestNo);
+        if (existing != null) {
+            inventoryDomainService.validateReplay(
+                    existing, warehouseId, request.skuId(), request.quantity().longValue(), InventoryOperationType.RESTOCK
+            );
+            return;
+        }
+        if (inventoryStockMapper.lockByWarehouseAndSku(warehouseId, request.skuId()) == null) {
+            throw new BusinessException("INVENTORY_NOT_FOUND", "库存记录不存在", HttpStatus.NOT_FOUND);
+        }
+        long deductedQuantity = deductions.stream().mapToLong(flow -> -flow.getChangeQty()).sum();
+        long restockedQuantity = inventoryFlowMapper.selectList(
+                        Wrappers.lambdaQuery(InventoryFlowEntity.class)
+                                .eq(InventoryFlowEntity::getBizType, ORDER_BIZ_TYPE)
+                                .eq(InventoryFlowEntity::getOperationType, InventoryOperationType.RESTOCK)
+                                .eq(InventoryFlowEntity::getRemark, request.orderNo())
+                                .eq(InventoryFlowEntity::getSkuId, request.skuId())
+                ).stream()
+                .mapToLong(InventoryFlowEntity::getChangeQty)
+                .sum();
+        if (restockedQuantity + request.quantity() > deductedQuantity) {
+            throw new BusinessException("INVENTORY_RESTOCK_EXCEEDED", "累计回补数量不能超过原扣减数量", HttpStatus.CONFLICT);
+        }
+        if (inventoryStockMapper.increaseAvailable(
+                warehouseId, request.skuId(), request.quantity().longValue(), request.memberId()
+        ) == 0) {
+            throw new BusinessException("INVENTORY_RESTOCK_CONFLICT", "库存回补失败，请重试", HttpStatus.CONFLICT);
+        }
+        InventoryStockEntity afterStock = getRequiredStock(warehouseId, request.skuId());
+        saveFlow(
+                requestNo,
+                request.orderNo(),
+                warehouseId,
+                request.skuId(),
+                request.quantity().longValue(),
+                request.memberId(),
+                InventoryOperationType.RESTOCK,
+                afterStock
+        );
     }
 
     private List<InventoryFlowEntity> getReservations(String orderNo) {

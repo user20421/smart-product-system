@@ -18,10 +18,15 @@ import com.smart.inventory.api.InventoryClient;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
 import com.smart.user.api.UserClient;
 import com.smart.user.api.dto.AddressDTO;
+import com.smart.order.infrastructure.mapper.AfterSaleItemMapper;
+import com.smart.order.infrastructure.mapper.AfterSaleItemQuantity;
+import com.smart.order.infrastructure.mapper.AfterSaleMapper;
 import com.smart.order.infrastructure.messaging.OrderExpirationEventPublisher;
 import com.smart.order.infrastructure.mapper.OrderItemMapper;
 import com.smart.order.infrastructure.mapper.OrderMapper;
+import com.smart.order.infrastructure.po.AfterSaleEntity;
 import com.smart.order.infrastructure.po.OrderEntity;
+import com.smart.order.domain.enums.AfterSaleStatus;
 import com.smart.order.infrastructure.po.OrderItemEntity;
 import com.smart.product.api.ProductClient;
 import com.smart.product.api.dto.SkuDTO;
@@ -48,6 +53,8 @@ public class OrderService {
 
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;
+    private final AfterSaleMapper afterSaleMapper;
+    private final AfterSaleItemMapper afterSaleItemMapper;
     private final OrderPersistenceService orderPersistenceService;
     private final ProductClient productClient;
     private final CartService cartService;
@@ -55,6 +62,7 @@ public class OrderService {
     private final InventoryClient inventoryClient;
     private final RemoteCallExecutor remoteCallExecutor;
     private final OrderCancellationService orderCancellationService;
+    private final OrderFulfillmentService orderFulfillmentService;
     private final OrderExpirationEventPublisher orderExpirationEventPublisher;
     private final Duration paymentTimeout;
     private final ObjectMapper objectMapper;
@@ -62,6 +70,8 @@ public class OrderService {
     public OrderService(
             OrderMapper orderMapper,
             OrderItemMapper orderItemMapper,
+            AfterSaleMapper afterSaleMapper,
+            AfterSaleItemMapper afterSaleItemMapper,
             OrderPersistenceService orderPersistenceService,
             ProductClient productClient,
             CartService cartService,
@@ -69,12 +79,15 @@ public class OrderService {
             InventoryClient inventoryClient,
             RemoteCallExecutor remoteCallExecutor,
             OrderCancellationService orderCancellationService,
+            OrderFulfillmentService orderFulfillmentService,
             OrderExpirationEventPublisher orderExpirationEventPublisher,
             @Value("${order.payment-timeout:PT15M}") Duration paymentTimeout,
             ObjectMapper objectMapper
     ) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
+        this.afterSaleMapper = afterSaleMapper;
+        this.afterSaleItemMapper = afterSaleItemMapper;
         this.orderPersistenceService = orderPersistenceService;
         this.productClient = productClient;
         this.cartService = cartService;
@@ -82,6 +95,7 @@ public class OrderService {
         this.inventoryClient = inventoryClient;
         this.remoteCallExecutor = remoteCallExecutor;
         this.orderCancellationService = orderCancellationService;
+        this.orderFulfillmentService = orderFulfillmentService;
         this.orderExpirationEventPublisher = orderExpirationEventPublisher;
         this.paymentTimeout = paymentTimeout;
         this.objectMapper = objectMapper;
@@ -179,6 +193,54 @@ public class OrderService {
     public OrderResponse cancel(Long memberId, Long orderId) {
         orderCancellationService.cancel(memberId, orderId);
         return detail(memberId, orderId);
+    }
+
+    public OrderResponse ship(Long orderId) {
+        orderFulfillmentService.ship(orderId);
+        return detailById(orderId);
+    }
+
+    public OrderResponse confirmReceipt(Long memberId, Long orderId) {
+        orderFulfillmentService.confirmReceipt(memberId, orderId);
+        return detail(memberId, orderId);
+    }
+
+    public OrderResponse detailById(Long orderId) {
+        OrderEntity order = orderMapper.selectById(orderId);
+        if (order == null) {
+            throw new BusinessException("ORDER_NOT_FOUND", "订单不存在", HttpStatus.NOT_FOUND);
+        }
+        return toResponse(order, getOrderItems(orderId));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<OrderResponse> listForAdmin(
+            long pageNum,
+            long pageSize,
+            OrderStatus status,
+            String orderNo
+    ) {
+        String normalizedOrderNo = orderNo == null ? null : orderNo.trim();
+        Page<OrderEntity> page = orderMapper.selectPage(
+                new Page<>(pageNum, pageSize),
+                Wrappers.lambdaQuery(OrderEntity.class)
+                        .eq(status != null, OrderEntity::getStatus, status)
+                        .like(normalizedOrderNo != null && !normalizedOrderNo.isBlank(), OrderEntity::getOrderNo, normalizedOrderNo)
+                        .orderByDesc(OrderEntity::getCreatedAt)
+                        .orderByDesc(OrderEntity::getId)
+        );
+        List<OrderEntity> orders = page.getRecords();
+        Map<Long, List<OrderItemEntity>> itemsByOrder = orders.isEmpty()
+                ? Map.of()
+                : orderItemMapper.selectList(
+                                Wrappers.lambdaQuery(OrderItemEntity.class)
+                                        .in(OrderItemEntity::getOrderId, orders.stream().map(OrderEntity::getId).toList())
+                                        .orderByAsc(OrderItemEntity::getId)
+                        ).stream().collect(Collectors.groupingBy(OrderItemEntity::getOrderId));
+        List<OrderResponse> records = orders.stream()
+                .map(order -> toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
+                .toList();
+        return new PageResponse<>(records, page.getTotal(), page.getCurrent(), page.getSize(), page.getPages());
     }
 
     private OrderEntity newOrder(
@@ -279,9 +341,20 @@ public class OrderService {
     }
 
     private OrderResponse toResponse(OrderEntity order, List<OrderItemEntity> items) {
+        Map<Long, Integer> committedByItem = afterSaleItemMapper.selectCommittedByOrderId(order.getId()).stream()
+                .collect(Collectors.toMap(AfterSaleItemQuantity::orderItemId, AfterSaleItemQuantity::quantity));
+        Map<Long, Integer> refundedByItem = afterSaleItemMapper.selectRefundedByOrderId(order.getId()).stream()
+                .collect(Collectors.toMap(AfterSaleItemQuantity::orderItemId, AfterSaleItemQuantity::quantity));
         List<OrderItemResponse> itemResponses = items.stream()
-                .map(item -> OrderItemResponse.fromEntity(item, readSpecs(item.getSpecsJson())))
+                .map(item -> OrderItemResponse.fromEntity(
+                        item,
+                        readSpecs(item.getSpecsJson()),
+                        refundedByItem.getOrDefault(item.getId(), 0),
+                        Math.max(item.getQuantity() - committedByItem.getOrDefault(item.getId(), 0), 0)
+                ))
                 .toList();
+        int refundedQuantity = refundedByItem.values().stream().mapToInt(Integer::intValue).sum();
+        String afterSaleStatus = resolveAfterSaleStatus(order, refundedQuantity);
         return new OrderResponse(
                 order.getId(),
                 order.getOrderNo(),
@@ -294,10 +367,41 @@ public class OrderService {
                 order.getCreatedAt(),
                 order.getCancelledAt(),
                 order.getPaidAt(),
+                order.getCarrier(),
+                order.getTrackingNo(),
+                order.getShippedAt(),
+                order.getReceivedAt(),
+                afterSaleStatus,
+                refundedQuantity,
+                afterSaleMapper.sumRefundedAmount(order.getId()),
                 order.getExpiresAt(),
                 order.getVersion(),
                 itemResponses
         );
+    }
+
+    private String resolveAfterSaleStatus(OrderEntity order, int refundedQuantity) {
+        boolean pending = afterSaleMapper.exists(
+                Wrappers.lambdaQuery(AfterSaleEntity.class)
+                        .eq(AfterSaleEntity::getOrderId, order.getId())
+                        .in(AfterSaleEntity::getStatus,
+                                AfterSaleStatus.PENDING,
+                                AfterSaleStatus.APPROVED)
+        );
+        if (pending) {
+            return "PENDING";
+        }
+        if (refundedQuantity >= order.getTotalQuantity()) {
+            return "REFUNDED";
+        }
+        if (refundedQuantity > 0) {
+            return "PARTIAL_REFUNDED";
+        }
+        boolean hasAfterSale = afterSaleMapper.exists(
+                Wrappers.lambdaQuery(AfterSaleEntity.class)
+                        .eq(AfterSaleEntity::getOrderId, order.getId())
+        );
+        return hasAfterSale ? "REJECTED" : "NONE";
     }
 
     private List<SkuSpecDTO> readSpecs(String json) {

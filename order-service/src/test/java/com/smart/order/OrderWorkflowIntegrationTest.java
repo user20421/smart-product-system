@@ -2,12 +2,19 @@ package com.smart.order;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.cart.infrastructure.mapper.CartItemMapper;
+import com.smart.common.exception.BusinessException;
 import com.smart.cart.infrastructure.po.CartItemEntity;
 import com.smart.common.test.MySqlTestSupport;
 import com.smart.common.test.TestResources;
+import com.smart.order.controller.request.AfterSaleCreateRequest;
 import com.smart.order.controller.request.CreateOrderRequest;
 import com.smart.order.controller.request.PayOrderRequest;
+import com.smart.order.controller.response.AfterSaleResponse;
 import com.smart.order.controller.response.OrderResponse;
+import com.smart.order.domain.enums.AfterSaleStatus;
+import com.smart.order.infrastructure.mapper.AfterSaleMapper;
+import com.smart.order.infrastructure.mapper.RefundRecordMapper;
+import com.smart.order.service.AfterSaleService;
 import com.smart.order.domain.enums.OrderStatus;
 import com.smart.order.infrastructure.mapper.OrderMapper;
 import com.smart.order.infrastructure.mapper.PaymentRecordMapper;
@@ -41,6 +48,7 @@ import java.util.List;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
@@ -71,6 +79,12 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
     private OrderExpirationService orderExpirationService;
     @Autowired
     private OrderExpirationListener orderExpirationListener;
+    @Autowired
+    private AfterSaleService afterSaleService;
+    @Autowired
+    private AfterSaleMapper afterSaleMapper;
+    @Autowired
+    private RefundRecordMapper refundRecordMapper;
     @Autowired
     private OrderMapper orderMapper;
     @Autowired
@@ -158,6 +172,33 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
     }
 
     @Test
+    void shouldShipAndConfirmReceiptIdempotently() {
+        long memberId = 104L;
+        addCartItem(memberId, 1);
+        OrderResponse created = orderService.create(memberId, new CreateOrderRequest(10L, "CREATE-FULFILLMENT-ORDER"));
+        assertThrows(BusinessException.class, () -> orderService.ship(created.id()));
+        paymentService.pay(memberId, created.id(), new PayOrderRequest("PAY-FULFILLMENT-ORDER"));
+        assertThrows(BusinessException.class, () -> orderService.confirmReceipt(memberId, created.id()));
+
+        OrderResponse shipped = orderService.ship(created.id());
+
+        assertEquals(OrderStatus.SHIPPED, shipped.status());
+        assertEquals("智能物流", shipped.carrier());
+        assertNotNull(shipped.trackingNo());
+        assertNotNull(shipped.shippedAt());
+        OrderResponse shippedAgain = orderService.ship(created.id());
+        assertEquals(shipped.trackingNo(), shippedAgain.trackingNo());
+        assertEquals(shipped.version(), shippedAgain.version());
+        assertThrows(BusinessException.class, () -> orderService.confirmReceipt(999L, created.id()));
+
+        OrderResponse completed = orderService.confirmReceipt(memberId, created.id());
+
+        assertEquals(OrderStatus.COMPLETED, completed.status());
+        assertNotNull(completed.receivedAt());
+        assertEquals(completed.version(), orderService.confirmReceipt(memberId, created.id()).version());
+    }
+
+    @Test
     void shouldCancelExpiredOrderThroughRabbitMqAndIgnoreDuplicateCancel() {
         long memberId = 102L;
         addCartItem(memberId, 1);
@@ -200,8 +241,120 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
         assertEquals(1, INVENTORY_STUB.releaseCount(order.getOrderNo()));
     }
 
+    @Test
+    void shouldSupportPartialAfterSalesWithIndependentReviews() {
+        long memberId = 105L;
+        OrderResponse completed = createCompletedOrder(memberId, 3, "PARTIAL-AFTER-SALE");
+        Long orderItemId = completed.items().get(0).id();
+        AfterSaleCreateRequest firstRequest = new AfterSaleCreateRequest(
+                "AS-PART-1", "第一次部分退货",
+                java.util.List.of(new AfterSaleCreateRequest.Item(orderItemId, 1))
+        );
+
+        AfterSaleResponse first = afterSaleService.apply(memberId, completed.id(), firstRequest);
+
+        assertEquals(AfterSaleStatus.PENDING, first.status());
+        assertEquals(new BigDecimal("99.00"), first.refundAmount());
+        assertEquals(first.id(), afterSaleService.apply(memberId, completed.id(), firstRequest).id());
+        assertThrows(BusinessException.class, () -> afterSaleService.apply(
+                memberId,
+                completed.id(),
+                new AfterSaleCreateRequest("AS-PART-OVER", "超退", java.util.List.of(
+                        new AfterSaleCreateRequest.Item(orderItemId, 3)
+                ))
+        ));
+        assertThrows(BusinessException.class, () -> afterSaleService.detailForMember(999L, first.id()));
+        assertEquals(2, orderService.detail(memberId, completed.id()).items().get(0).availableAfterSaleQuantity());
+
+        AfterSaleResponse approved = afterSaleService.approve(first.id());
+
+        assertEquals(AfterSaleStatus.COMPLETED, approved.status());
+        assertNotNull(approved.completedAt());
+        afterSaleService.approve(first.id());
+        assertEquals(1, INVENTORY_STUB.restockCount(first.afterSaleNo()));
+        assertEquals(1, refundRecordMapper.selectCount(null));
+        OrderResponse partial = orderService.detail(memberId, completed.id());
+        assertEquals("PARTIAL_REFUNDED", partial.afterSaleStatus());
+        assertEquals(1, partial.refundedQuantity());
+        assertEquals(new BigDecimal("99.00"), partial.refundAmount());
+
+        AfterSaleResponse rejected = afterSaleService.apply(
+                memberId,
+                completed.id(),
+                new AfterSaleCreateRequest("AS-PART-2", "审核拒绝", java.util.List.of(
+                        new AfterSaleCreateRequest.Item(orderItemId, 2)
+                ))
+        );
+        afterSaleService.reject(rejected.id());
+        assertEquals(0, INVENTORY_STUB.restockCount(rejected.afterSaleNo()));
+        assertEquals(2, orderService.detail(memberId, completed.id()).items().get(0).availableAfterSaleQuantity());
+
+        AfterSaleResponse third = afterSaleService.apply(
+                memberId,
+                completed.id(),
+                new AfterSaleCreateRequest("AS-PART-3", "退完剩余数量", java.util.List.of(
+                        new AfterSaleCreateRequest.Item(orderItemId, 2)
+                ))
+        );
+        afterSaleService.approve(third.id());
+
+        OrderResponse refunded = orderService.detail(memberId, completed.id());
+        assertEquals("REFUNDED", refunded.afterSaleStatus());
+        assertEquals(3, refunded.refundedQuantity());
+        assertEquals(new BigDecimal("297.00"), refunded.refundAmount());
+        assertEquals(0, refunded.items().get(0).availableAfterSaleQuantity());
+        assertEquals(3, INVENTORY_STUB.restockQuantity(completed.orderNo()));
+        assertEquals(2, refundRecordMapper.selectCount(null));
+        assertThrows(BusinessException.class, () -> afterSaleService.apply(
+                memberId,
+                completed.id(),
+                new AfterSaleCreateRequest("AS-PART-EMPTY", "已全部退完", java.util.List.of(
+                        new AfterSaleCreateRequest.Item(orderItemId, 1)
+                ))
+        ));
+    }
+
+    @Test
+    void shouldRefundWholeOrderInOneReview() {
+        long memberId = 106L;
+        OrderResponse completed = createCompletedOrder(memberId, 2, "FULL-AFTER-SALE");
+        Long orderItemId = completed.items().get(0).id();
+
+        AfterSaleResponse afterSale = afterSaleService.apply(
+                memberId,
+                completed.id(),
+                new AfterSaleCreateRequest("AS-FULL", "整单退货", java.util.List.of(
+                        new AfterSaleCreateRequest.Item(orderItemId, 2)
+                ))
+        );
+        afterSaleService.approve(afterSale.id());
+
+        OrderResponse refunded = orderService.detail(memberId, completed.id());
+        assertEquals("REFUNDED", refunded.afterSaleStatus());
+        assertEquals(new BigDecimal("198.00"), refunded.refundAmount());
+        assertEquals(2, refunded.refundedQuantity());
+        assertEquals(1, afterSaleService.listForAdmin(1, 10, null, null).total());
+        assertEquals(1, afterSaleService.listForMember(memberId, completed.id()).size());
+        assertEquals(1, refundRecordMapper.selectCount(null));
+        assertThrows(BusinessException.class, () -> afterSaleService.reject(afterSale.id()));
+    }
+
+    private OrderResponse createCompletedOrder(long memberId, int quantity, String requestPrefix) {
+        addCartItem(memberId, quantity);
+        OrderResponse created = orderService.create(
+                memberId, new CreateOrderRequest(10L, "CREATE-" + requestPrefix)
+        );
+        paymentService.pay(memberId, created.id(), new PayOrderRequest("PAY-" + requestPrefix));
+        orderService.ship(created.id());
+        orderService.confirmReceipt(memberId, created.id());
+        return orderService.detail(memberId, created.id());
+    }
+
     @AfterEach
     void cleanTestData() {
+        jdbcTemplate.update("DELETE FROM refund_record");
+        jdbcTemplate.update("DELETE FROM after_sale_item");
+        jdbcTemplate.update("DELETE FROM after_sale");
         jdbcTemplate.update("DELETE FROM payment_record");
         jdbcTemplate.update("DELETE FROM order_item");
         jdbcTemplate.update("DELETE FROM order_info");

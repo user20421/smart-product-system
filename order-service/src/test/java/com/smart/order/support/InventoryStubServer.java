@@ -3,6 +3,7 @@ package com.smart.order.support;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.common.security.InternalServiceSecurity;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryRestockRequest;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -27,12 +28,14 @@ public final class InventoryStubServer implements AutoCloseable {
     private final List<InventoryReserveRequest> reserveRequests = new CopyOnWriteArrayList<>();
     private final List<String> releasedOrders = new CopyOnWriteArrayList<>();
     private final List<String> deductionRequests = new CopyOnWriteArrayList<>();
+    private final List<InventoryRestockRequest> restockRequests = new CopyOnWriteArrayList<>();
     private final AtomicBoolean failReservations = new AtomicBoolean();
 
     public InventoryStubServer() {
         try {
             server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
             server.createContext("/api/internal/inventory/reservations", this::handle);
+            server.createContext("/api/internal/inventory/restocks", this::handle);
             server.start();
         } catch (IOException exception) {
             throw new IllegalStateException("Cannot start inventory contract stub", exception);
@@ -49,6 +52,7 @@ public final class InventoryStubServer implements AutoCloseable {
         reserveRequests.clear();
         releasedOrders.clear();
         deductionRequests.clear();
+        restockRequests.clear();
         failReservations.set(false);
     }
 
@@ -68,6 +72,17 @@ public final class InventoryStubServer implements AutoCloseable {
         return deductionRequests.stream().filter(orderNo::equals).count();
     }
 
+    public long restockCount(String afterSaleNo) {
+        return restockRequests.stream().filter(request -> request.afterSaleNo().equals(afterSaleNo)).count();
+    }
+
+    public long restockQuantity(String orderNo) {
+        return restockRequests.stream()
+                .filter(request -> request.orderNo().equals(orderNo))
+                .mapToLong(InventoryRestockRequest::quantity)
+                .sum();
+    }
+
     @Override
     public void close() {
         server.stop(0);
@@ -82,7 +97,9 @@ public final class InventoryStubServer implements AutoCloseable {
             }
             String path = exchange.getRequestURI().getPath();
             String method = exchange.getRequestMethod();
-            if ("POST".equals(method) && path.endsWith("/reservations")) {
+            if ("POST".equals(method) && path.endsWith("/restocks")) {
+                restock(exchange);
+            } else if ("POST".equals(method) && path.endsWith("/reservations")) {
                 reserve(exchange);
             } else if ("DELETE".equals(method) && path.startsWith("/api/internal/inventory/reservations/")) {
                 String orderNo = path.substring("/api/internal/inventory/reservations/".length());
@@ -107,6 +124,17 @@ public final class InventoryStubServer implements AutoCloseable {
                 exchange.sendResponseHeaders(404, -1);
             }
         }
+    }
+
+    private void restock(HttpExchange exchange) throws IOException {
+        InventoryRestockRequest request = objectMapper.readValue(exchange.getRequestBody(), InventoryRestockRequest.class);
+        boolean exists = restockRequests.stream().anyMatch(item ->
+                item.afterSaleNo().equals(request.afterSaleNo()) && item.skuId().equals(request.skuId())
+        );
+        if (!exists) {
+            restockRequests.add(request);
+        }
+        exchange.sendResponseHeaders(200, -1);
     }
 
     private void reserve(HttpExchange exchange) throws IOException {

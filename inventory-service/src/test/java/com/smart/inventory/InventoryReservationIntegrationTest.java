@@ -3,6 +3,8 @@ package com.smart.inventory;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.test.MySqlTestSupport;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryRestockRequest;
+import com.smart.common.exception.BusinessException;
 import com.smart.inventory.domain.enums.InventoryOperationType;
 import com.smart.inventory.domain.enums.WarehouseStatus;
 import com.smart.inventory.infrastructure.mapper.InventoryFlowMapper;
@@ -20,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(classes = InventoryServiceApplication.class)
 class InventoryReservationIntegrationTest extends MySqlTestSupport {
@@ -82,6 +85,16 @@ class InventoryReservationIntegrationTest extends MySqlTestSupport {
         inventoryReservationService.release("ORDER-CANCELLED");
         assertStock(18L, 0L);
         assertEquals(1, flowCount("ORDER-CANCELLED", InventoryOperationType.RELEASE));
+
+        InventoryRestockRequest restock = new InventoryRestockRequest(101L, "AS-1", "ORDER-PAID", SKU_ID, 1);
+        inventoryReservationService.restock(restock);
+        inventoryReservationService.restock(restock);
+        assertStock(19L, 0L);
+        assertEquals(1, flowCount("ORDER-PAID", InventoryOperationType.RESTOCK));
+        assertThrows(BusinessException.class, () -> inventoryReservationService.restock(
+                new InventoryRestockRequest(101L, "AS-2", "ORDER-PAID", SKU_ID, 2)
+        ));
+        assertStock(19L, 0L);
     }
 
     private void assertStock(long available, long locked) {

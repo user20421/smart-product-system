@@ -8,6 +8,18 @@ import org.apache.ibatis.annotations.Update;
 
 public interface InventoryStockMapper extends BaseMapper<InventoryStockEntity> {
 
+    @Select("""
+            SELECT * FROM inventory_stock
+            WHERE warehouse_id = #{warehouseId}
+              AND sku_id = #{skuId}
+              AND deleted = 0
+            FOR UPDATE
+            """)
+    InventoryStockEntity lockByWarehouseAndSku(
+            @Param("warehouseId") Long warehouseId,
+            @Param("skuId") Long skuId
+    );
+
     @Update("""
             UPDATE inventory_stock
             SET available_qty = available_qty + #{quantity},

@@ -18,6 +18,13 @@ public record OrderResponse(
         LocalDateTime createdAt,
         LocalDateTime cancelledAt,
         LocalDateTime paidAt,
+        String carrier,
+        String trackingNo,
+        LocalDateTime shippedAt,
+        LocalDateTime receivedAt,
+        String afterSaleStatus,
+        Integer refundedQuantity,
+        BigDecimal refundAmount,
         LocalDateTime expiresAt,
         Integer version,
         List<OrderItemResponse> items

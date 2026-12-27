@@ -16,9 +16,16 @@ public record OrderItemResponse(
         String imageUrl,
         BigDecimal unitPrice,
         Integer quantity,
-        BigDecimal lineTotal
+        BigDecimal lineTotal,
+        Integer refundedQuantity,
+        Integer availableAfterSaleQuantity
 ) {
-    public static OrderItemResponse fromEntity(OrderItemEntity entity, List<SkuSpecDTO> specs) {
+    public static OrderItemResponse fromEntity(
+            OrderItemEntity entity,
+            List<SkuSpecDTO> specs,
+            Integer refundedQuantity,
+            Integer availableAfterSaleQuantity
+    ) {
         return new OrderItemResponse(
                 entity.getId(),
                 entity.getSkuId(),
@@ -29,7 +36,9 @@ public record OrderItemResponse(
                 entity.getImageUrl(),
                 entity.getUnitPrice(),
                 entity.getQuantity(),
-                entity.getLineTotal()
+                entity.getLineTotal(),
+                refundedQuantity,
+                availableAfterSaleQuantity
         );
     }
 }

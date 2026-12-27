@@ -1,6 +1,7 @@
 package com.smart.inventory.controller.internal;
 
 import com.smart.inventory.api.dto.InventoryReserveRequest;
+import com.smart.inventory.api.dto.InventoryRestockRequest;
 import com.smart.inventory.service.InventoryReservationService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,5 +34,10 @@ public class InternalInventoryController {
     @PostMapping("/reservations/{orderNo}/deduction")
     public void deduct(@PathVariable String orderNo) {
         inventoryReservationService.deduct(orderNo);
+    }
+
+    @PostMapping("/restocks")
+    public void restock(@Valid @RequestBody InventoryRestockRequest request) {
+        inventoryReservationService.restock(request);
     }
 }

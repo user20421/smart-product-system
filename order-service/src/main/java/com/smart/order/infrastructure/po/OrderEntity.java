@@ -50,6 +50,14 @@ public class OrderEntity {
 
     private LocalDateTime expiresAt;
 
+    private String carrier;
+
+    private String trackingNo;
+
+    private LocalDateTime shippedAt;
+
+    private LocalDateTime receivedAt;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;
 

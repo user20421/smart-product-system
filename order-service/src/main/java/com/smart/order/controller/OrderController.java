@@ -70,6 +70,14 @@ public class OrderController {
         return ApiResponse.success(paymentService.pay(memberId, id, request));
     }
 
+    @PostMapping("/{id}/confirm")
+    public ApiResponse<OrderResponse> confirmReceipt(
+            @RequestHeader("X-User-Id") Long memberId,
+            @PathVariable Long id
+    ) {
+        return ApiResponse.success(orderService.confirmReceipt(memberId, id));
+    }
+
     @PostMapping("/{id}/cancel")
     public ApiResponse<OrderResponse> cancel(
             @RequestHeader("X-User-Id") Long memberId,
