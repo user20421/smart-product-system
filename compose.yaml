@@ -126,7 +126,6 @@ services:
       start_period: 40s
 
   minio:
-    profiles: ["storage"]
     image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     container_name: smart-product-minio
     restart: unless-stopped
@@ -140,6 +139,12 @@ services:
       - "127.0.0.1:9002:9001"
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   skywalking-oap:
     profiles: ["observability"]
@@ -207,67 +212,6 @@ services:
       retries: 18
       start_period: 30s
 
-  seata:
-    image: apache/seata-server:2.5.0
-    container_name: smart-product-seata
-    restart: unless-stopped
-    environment:
-      TZ: Asia/Shanghai
-      SEATA_IP: ${SEATA_REGISTER_IP:-host.docker.internal}
-      SEATA_PORT: "8091"
-      STORE_MODE: file
-      JVM_XMS: 256m
-      JVM_XMX: 512m
-    extra_hosts:
-      - host.docker.internal:host-gateway
-    depends_on:
-      nacos:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:8091:8091"
-    volumes:
-      - seata-data:/seata-server/data
-      - seata-logs:/seata-server/logs
-    configs:
-      - source: seata-application
-        target: /seata-server/resources/application.yml
-
-configs:
-  seata-application:
-    content: |
-      server:
-        port: 8091
-      spring:
-        application:
-          name: seata-server
-        main:
-          web-application-type: none
-      logging:
-        config: classpath:logback-spring.xml
-        file:
-          path: /seata-server/logs
-      seata:
-        config:
-          type: file
-        registry:
-          type: nacos
-          nacos:
-            application: seata-server
-            server-addr: nacos:8848
-            group: SEATA_GROUP
-            namespace: ""
-            cluster: default
-        store:
-          mode: file
-          session:
-            mode: file
-          lock:
-            mode: file
-          file:
-            dir: /seata-server/data/sessionStore
-        server:
-          service-port: 8091
-
 volumes:
   mysql-data:
   redis-data:
@@ -275,8 +219,6 @@ volumes:
   elasticsearch-data:
   nacos-data:
   nacos-logs:
-  seata-data:
-  seata-logs:
   minio-data:
 
 networks:

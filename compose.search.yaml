@@ -1,0 +1,7 @@
+services:
+  catalog-service:
+    environment:
+      SEARCH_BACKEND: elasticsearch
+    depends_on:
+      elasticsearch:
+        condition: service_healthy

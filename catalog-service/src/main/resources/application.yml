@@ -77,7 +77,7 @@ spring:
       max-request-size: 6MB
 
 storage:
-  enabled: ${STORAGE_ENABLED:false}
+  enabled: ${STORAGE_ENABLED:true}
   endpoint: ${STORAGE_ENDPOINT:http://127.0.0.1:9000}
   access-key: ${STORAGE_ACCESS_KEY:minio_admin}
   secret-key: ${STORAGE_SECRET_KEY:Minio@123456}

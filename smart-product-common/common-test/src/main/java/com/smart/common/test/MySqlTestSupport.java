@@ -35,5 +35,6 @@ public abstract class MySqlTestSupport {
         registry.add("spring.data.redis.password", () -> TestResources.redis().password());
         registry.add("spring.data.redis.database", () -> TestResources.redis().database());
         registry.add("promotion.cache-prefix", () -> TestResources.redis().keyPrefix() + "promotion:window:");
+        registry.add("storage.enabled", () -> false);
     }
 }

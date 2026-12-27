@@ -26,7 +26,6 @@ x-backend-defaults: &backend-defaults
     INTERNAL_SERVICE_TOKEN: "${INTERNAL_SERVICE_TOKEN:-SmartProductLocalInternalToken2026!ChangeMe}"
     FRONTEND_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
     SENTINEL_ENABLED: "false"
-    STORAGE_ENABLED: "false"
     JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70.0 -XX:InitialRAMPercentage=15.0 -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai"
   healthcheck: &backend-healthcheck
     test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:$$SERVER_PORT/actuator/health || exit 1"]
@@ -98,8 +97,14 @@ services:
       MYSQL_DATABASE: smart_product_catalog
       MYSQL_USER: catalog_app
       MYSQL_PASSWORD: Catalog@123456
-      SEARCH_BACKEND: elasticsearch
+      SEARCH_BACKEND: ${SEARCH_BACKEND:-mysql}
       ELASTICSEARCH_URI: http://elasticsearch:9200
+      STORAGE_ENABLED: "true"
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-minio_admin}
+      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-Minio@123456}
+      STORAGE_BUCKET: smart-product-images
+      STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:9000/smart-product-images
     depends_on:
       mysql:
         condition: service_healthy
@@ -109,7 +114,7 @@ services:
         condition: service_healthy
       nacos:
         condition: service_healthy
-      elasticsearch:
+      minio:
         condition: service_healthy
       inventory-service:
         condition: service_healthy
