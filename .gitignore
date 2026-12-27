@@ -25,6 +25,10 @@ logs/
 deploy/skywalking/agent/
 deploy/skywalking/.work/
 
+# Python
+__pycache__/
+*.pyc
+
 # Load test outputs
 deploy/load/work/
 deploy/load/results/
