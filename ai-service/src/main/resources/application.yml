@@ -32,6 +32,8 @@ spring:
           model: ${CLOSEAI_MODEL:qwen3.5-flash}
           temperature: 0.7
           max-tokens: 800
+          extra-body:
+            enable_thinking: false
 
 management:
   endpoints:
