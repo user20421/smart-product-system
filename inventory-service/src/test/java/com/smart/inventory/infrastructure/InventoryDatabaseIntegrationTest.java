@@ -1,6 +1,6 @@
 package com.smart.inventory.infrastructure;
 
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
 import com.smart.inventory.domain.enums.WarehouseStatus;
 import com.smart.inventory.infrastructure.mapper.InventoryStockMapper;
 import com.smart.inventory.infrastructure.mapper.WarehouseMapper;
@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @SpringBootTest(classes = InventoryDatabaseIntegrationTest.DatabaseConfiguration.class)
-class InventoryDatabaseIntegrationTest extends MySqlContainerSupport {
+class InventoryDatabaseIntegrationTest extends MySqlTestSupport {
 
     @Autowired
     private WarehouseMapper warehouseMapper;

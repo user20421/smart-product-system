@@ -1,6 +1,6 @@
 package com.smart.order.infrastructure;
 
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
 import com.smart.order.domain.enums.OrderStatus;
 import com.smart.order.infrastructure.mapper.OrderMapper;
 import com.smart.order.infrastructure.po.OrderEntity;
@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @SpringBootTest(classes = OrderDatabaseIntegrationTest.DatabaseConfiguration.class)
-class OrderDatabaseIntegrationTest extends MySqlContainerSupport {
+class OrderDatabaseIntegrationTest extends MySqlTestSupport {
 
     @Autowired
     private OrderMapper orderMapper;

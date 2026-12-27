@@ -1,6 +1,6 @@
 package com.smart.product.infrastructure;
 
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
 import com.smart.product.domain.enums.BrandStatus;
 import com.smart.product.domain.enums.CategoryStatus;
 import com.smart.product.domain.enums.ProductStatus;
@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @SpringBootTest(classes = CatalogDatabaseIntegrationTest.DatabaseConfiguration.class)
-class CatalogDatabaseIntegrationTest extends MySqlContainerSupport {
+class CatalogDatabaseIntegrationTest extends MySqlTestSupport {
 
     @Autowired
     private CategoryMapper categoryMapper;

@@ -23,15 +23,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class ProductSearchServiceTest {
+class ElasticsearchProductSearchServiceTest {
 
     private ProductSearchRepository repository;
-    private ProductSearchService service;
+    private ElasticsearchProductSearchService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(ProductSearchRepository.class);
-        service = new ProductSearchService(repository, mock(ElasticsearchOperations.class));
+        service = new ElasticsearchProductSearchService(repository, mock(ElasticsearchOperations.class));
     }
 
     @Test

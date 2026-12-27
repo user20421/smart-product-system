@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.List;
 
 @Data
-@Document(indexName = "products", versionType = Document.VersionType.EXTERNAL_GTE)
+@Document(indexName = "#{@environment.getProperty('search.index-name') ?: 'products'}", versionType = Document.VersionType.EXTERNAL_GTE)
 public class ProductSearchDocument {
 
     @Id

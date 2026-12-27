@@ -3,9 +3,6 @@ package com.smart.common.test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.mysql.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.utility.DockerImageName;
 
 @IntegrationTest
 @TestPropertySource(properties = {
@@ -26,19 +23,12 @@ import org.testcontainers.utility.DockerImageName;
         "mybatis-plus.global-config.db-config.logic-delete-value=1",
         "mybatis-plus.global-config.db-config.logic-not-delete-value=0"
 })
-public abstract class MySqlContainerSupport {
-
-    @Container
-    protected static final MySQLContainer MYSQL = new MySQLContainer(DockerImageName.parse("mysql:8.4.13"))
-            .withDatabaseName("smart_product_test")
-            .withUsername("test")
-            .withPassword("test")
-            .withLabel("com.smart.test-resource", "integration");
+public abstract class MySqlTestSupport {
 
     @DynamicPropertySource
     static void mysqlProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
+        registry.add("spring.datasource.url", () -> TestResources.mysql().jdbcUrl());
+        registry.add("spring.datasource.username", () -> TestResources.mysql().username());
+        registry.add("spring.datasource.password", () -> TestResources.mysql().password());
     }
 }

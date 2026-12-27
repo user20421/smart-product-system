@@ -32,7 +32,25 @@ class ObjectStorageServiceTest {
     @BeforeEach
     void setUp() {
         s3Client = mock(S3Client.class);
-        service = new ObjectStorageService(s3Client, "smart-product-images", "http://localhost:9000/smart-product-images/");
+        service = new ObjectStorageService(
+                s3Client, "smart-product-images", "http://localhost:9000/smart-product-images/", true
+        );
+    }
+
+    @Test
+    void shouldNotUseStorageWhenDisabled() {
+        ObjectStorageService disabledService = new ObjectStorageService(
+                s3Client, "smart-product-images", "http://localhost:9000/smart-product-images", false
+        );
+        disabledService.initializeBucket();
+        MockMultipartFile file = new MockMultipartFile("file", "pixel.png", "image/png", PNG);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class, () -> disabledService.uploadImage(file, null)
+        );
+
+        assertEquals("IMAGE_STORAGE_DISABLED", exception.getCode());
+        verifyNoInteractions(s3Client);
     }
 
     @Test

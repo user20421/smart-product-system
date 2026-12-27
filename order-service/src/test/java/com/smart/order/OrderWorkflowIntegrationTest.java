@@ -3,7 +3,8 @@ package com.smart.order;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.cart.infrastructure.mapper.CartItemMapper;
 import com.smart.cart.infrastructure.po.CartItemEntity;
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
+import com.smart.common.test.TestResources;
 import com.smart.order.controller.request.CreateOrderRequest;
 import com.smart.order.controller.request.PayOrderRequest;
 import com.smart.order.controller.response.OrderResponse;
@@ -32,9 +33,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.rabbitmq.RabbitMQContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -55,15 +53,10 @@ import static org.mockito.Mockito.when;
         "order.payment-recovery.enabled=false",
         "security.internal.token=integration-internal-token"
 })
-class OrderWorkflowIntegrationTest extends MySqlContainerSupport {
+class OrderWorkflowIntegrationTest extends MySqlTestSupport {
 
     private static final long SKU_ID = 1001L;
     private static final InventoryStubServer INVENTORY_STUB = new InventoryStubServer();
-
-    @Container
-    private static final RabbitMQContainer RABBITMQ = new RabbitMQContainer(
-            DockerImageName.parse("rabbitmq:4.1.8-management")
-    ).withLabel("com.smart.test-resource", "integration");
 
     @MockitoBean
     private ProductClient productClient;
@@ -89,11 +82,11 @@ class OrderWorkflowIntegrationTest extends MySqlContainerSupport {
 
     @DynamicPropertySource
     static void inventoryProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.rabbitmq.host", RABBITMQ::getHost);
-        registry.add("spring.rabbitmq.port", RABBITMQ::getAmqpPort);
-        registry.add("spring.rabbitmq.username", () -> "guest");
-        registry.add("spring.rabbitmq.password", () -> "guest");
-        registry.add("spring.rabbitmq.virtual-host", () -> "/");
+        registry.add("spring.rabbitmq.host", () -> TestResources.rabbitMq().host());
+        registry.add("spring.rabbitmq.port", () -> TestResources.rabbitMq().port());
+        registry.add("spring.rabbitmq.username", () -> TestResources.rabbitMq().username());
+        registry.add("spring.rabbitmq.password", () -> TestResources.rabbitMq().password());
+        registry.add("spring.rabbitmq.virtual-host", () -> TestResources.rabbitMq().virtualHost());
         registry.add("spring.cloud.openfeign.client.config.inventory-service.url", INVENTORY_STUB::getUrl);
     }
 

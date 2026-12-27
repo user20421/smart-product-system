@@ -28,12 +28,21 @@ spring:
       host: ${REDIS_HOST}
       password: ${REDIS_PASSWORD}
 
+search:
+  backend: ${SEARCH_BACKEND:elasticsearch}
+
 storage:
+  enabled: ${STORAGE_ENABLED:true}
   endpoint: ${STORAGE_ENDPOINT}
   access-key: ${STORAGE_ACCESS_KEY}
   secret-key: ${STORAGE_SECRET_KEY}
   bucket: ${STORAGE_BUCKET}
   public-base-url: ${STORAGE_PUBLIC_BASE_URL}
+
+management:
+  health:
+    elasticsearch:
+      enabled: true
 
 security:
   internal:

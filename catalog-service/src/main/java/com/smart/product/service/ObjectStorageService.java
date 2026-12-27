@@ -30,19 +30,25 @@ public class ObjectStorageService {
     private final S3Client s3Client;
     private final String bucket;
     private final String publicBaseUrl;
+    private final boolean enabled;
 
     public ObjectStorageService(
             S3Client s3Client,
             @Value("${storage.bucket}") String bucket,
-            @Value("${storage.public-base-url}") String publicBaseUrl
+            @Value("${storage.public-base-url}") String publicBaseUrl,
+            @Value("${storage.enabled}") boolean enabled
     ) {
         this.s3Client = s3Client;
         this.bucket = bucket;
         this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
+        this.enabled = enabled;
     }
 
     @PostConstruct
     public void initializeBucket() {
+        if (!enabled) {
+            return;
+        }
         try {
             s3Client.headBucket(HeadBucketRequest.builder().bucket(bucket).build());
         } catch (NoSuchBucketException exception) {
@@ -64,6 +70,9 @@ public class ObjectStorageService {
     }
 
     public ImageUploadResponse uploadImage(MultipartFile file, Long spuId) {
+        if (!enabled) {
+            throw new BusinessException("IMAGE_STORAGE_DISABLED", "图片存储未启用", HttpStatus.SERVICE_UNAVAILABLE);
+        }
         if (file.isEmpty()) {
             throw new BusinessException("IMAGE_EMPTY", "请选择要上传的图片", HttpStatus.BAD_REQUEST);
         }

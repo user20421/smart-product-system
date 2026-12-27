@@ -2,7 +2,9 @@ package com.smart.search;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.catalog.CatalogServiceApplication;
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
+import com.smart.common.test.RedisTestResource;
+import com.smart.common.test.TestResources;
 import com.smart.product.controller.admin.request.ProductCreateRequest;
 import com.smart.product.controller.admin.response.ProductResponse;
 import com.smart.product.domain.enums.BrandStatus;
@@ -17,35 +19,32 @@ import com.smart.product.infrastructure.po.ProductSkuEntity;
 import com.smart.product.service.ObjectStorageService;
 import com.smart.product.service.ProductOutboxPublisher;
 import com.smart.product.service.ProductService;
+import com.smart.search.config.ProductSearchIndexInitializer;
 import com.smart.search.infrastructure.elasticsearch.ProductSearchRepository;
 import com.smart.search.infrastructure.messaging.ProductEventMessage;
 import com.smart.search.infrastructure.messaging.ProductSearchListener;
-import com.smart.search.service.ProductSearchService;
+import com.smart.search.service.ElasticsearchProductSearchService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.elasticsearch.ElasticsearchContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.rabbitmq.RabbitMQContainer;
-import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -61,39 +60,30 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest(classes = CatalogServiceApplication.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @TestPropertySource(properties = {
+        "search.backend=elasticsearch",
         "spring.rabbitmq.listener.simple.retry.enabled=true",
         "spring.rabbitmq.listener.simple.retry.max-attempts=2",
         "spring.rabbitmq.listener.simple.retry.initial-interval=200ms",
         "spring.rabbitmq.listener.simple.retry.multiplier=1.1",
         "spring.rabbitmq.listener.simple.retry.max-interval=300ms"
 })
-class CatalogSearchIntegrationTest extends MySqlContainerSupport {
+class CatalogSearchIntegrationTest extends MySqlTestSupport {
 
-    private static final int REDIS_PORT = 6379;
+    private static RedisTestResource redis;
 
-    @Container
-    private static final RabbitMQContainer RABBITMQ = new RabbitMQContainer(
-            DockerImageName.parse("rabbitmq:4.1.8-management")
-    ).withLabel("com.smart.test-resource", "integration");
-
-    @Container
-    private static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.4.12"))
-            .withExposedPorts(REDIS_PORT)
-            .withLabel("com.smart.test-resource", "integration");
-
-    @Container
-    private static final ElasticsearchContainer ELASTICSEARCH = new ElasticsearchContainer(
-            DockerImageName.parse("docker.elastic.co/elasticsearch/elasticsearch:8.19.26")
-    )
-            .withEnv("discovery.type", "single-node")
-            .withEnv("xpack.security.enabled", "false")
-            .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
-            .withLabel("com.smart.test-resource", "integration");
+    @BeforeAll
+    static void setUpResources() {
+        assumeTrue(
+                TestResources.elasticsearchEnabled(),
+                "Set SEARCH_BACKEND=elasticsearch and start the shared ES container, or use TEST_RESOURCE_MODE=testcontainers"
+        );
+        redis = TestResources.redis();
+    }
 
     @MockitoBean
     private ObjectStorageService objectStorageService;
     @MockitoSpyBean
-    private ProductSearchService productSearchService;
+    private ElasticsearchProductSearchService productSearchService;
 
     @Autowired
     private ProductService productService;
@@ -103,6 +93,8 @@ class CatalogSearchIntegrationTest extends MySqlContainerSupport {
     private ProductSearchListener productSearchListener;
     @Autowired
     private ProductSearchRepository productSearchRepository;
+    @Autowired
+    private ProductSearchIndexInitializer productSearchIndexInitializer;
     @Autowired
     private CategoryMapper categoryMapper;
     @Autowired
@@ -120,15 +112,18 @@ class CatalogSearchIntegrationTest extends MySqlContainerSupport {
 
     @DynamicPropertySource
     static void messagingProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.rabbitmq.host", RABBITMQ::getHost);
-        registry.add("spring.rabbitmq.port", RABBITMQ::getAmqpPort);
-        registry.add("spring.rabbitmq.username", () -> "guest");
-        registry.add("spring.rabbitmq.password", () -> "guest");
-        registry.add("spring.rabbitmq.virtual-host", () -> "/");
-        registry.add("spring.data.redis.host", REDIS::getHost);
-        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(REDIS_PORT));
-        registry.add("spring.data.redis.password", () -> "");
-        registry.add("spring.elasticsearch.uris", () -> "http://" + ELASTICSEARCH.getHttpHostAddress());
+        registry.add("spring.rabbitmq.host", () -> TestResources.rabbitMq().host());
+        registry.add("spring.rabbitmq.port", () -> TestResources.rabbitMq().port());
+        registry.add("spring.rabbitmq.username", () -> TestResources.rabbitMq().username());
+        registry.add("spring.rabbitmq.password", () -> TestResources.rabbitMq().password());
+        registry.add("spring.rabbitmq.virtual-host", () -> TestResources.rabbitMq().virtualHost());
+        registry.add("spring.data.redis.host", () -> TestResources.redis().host());
+        registry.add("spring.data.redis.port", () -> TestResources.redis().port());
+        registry.add("spring.data.redis.password", () -> TestResources.redis().password());
+        registry.add("spring.data.redis.database", () -> TestResources.redis().database());
+        registry.add("spring.elasticsearch.uris", () -> TestResources.elasticsearch().uri());
+        registry.add("search.index-name", () -> TestResources.elasticsearch().indexName());
+        registry.add("search.consumption-key-prefix", () -> TestResources.redis().keyPrefix() + "search:consumed:");
     }
 
     @Test
@@ -164,7 +159,7 @@ class CatalogSearchIntegrationTest extends MySqlContainerSupport {
         String payload = objectMapper.writeValueAsString(latest);
         productSearchListener.onProductEvent(payload);
         assertEquals("最新商品", productSearchRepository.findById(productId).orElseThrow().getName());
-        assertTrue(redisTemplate.hasKey("search:consumed:event-latest"));
+        assertTrue(redisTemplate.hasKey(redis.key("search:consumed:event-latest")));
 
         clearInvocations(productSearchService);
         productSearchListener.onProductEvent(payload);
@@ -197,19 +192,34 @@ class CatalogSearchIntegrationTest extends MySqlContainerSupport {
             assertEquals("失败重试商品", productSearchRepository.findById(productId).orElseThrow().getName());
             verify(productSearchService, timeout(10000).times(2)).upsert(argThat(product -> product.id().equals(productId)));
             await().atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() ->
-                    assertTrue(redisTemplate.hasKey("search:consumed:event-retry"))
+                    assertTrue(redisTemplate.hasKey(redis.key("search:consumed:event-retry")))
             );
         } finally {
             doCallRealMethod().when(productSearchService).upsert(any());
         }
     }
 
+    @Test
+    void shouldRebuildIndexFromCurrentMySqlProducts() {
+        ProductResponse product = createProductWithSku("ES 启动补偿商品");
+        productService.onShelf(product.id(), product.version());
+        productSearchRepository.deleteAll();
+
+        productSearchIndexInitializer.run(null);
+        productOutboxPublisher.publishPending();
+
+        await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertTrue(productSearchRepository.findById(product.id()).isPresent());
+            assertEquals(1, productSearchService.search(
+                    1, 10, "ES 启动补偿商品", null, null, null, null, null, null
+            ).total());
+        });
+    }
+
     @AfterEach
     void cleanTestData() {
         productSearchRepository.deleteAll();
-        try (RedisConnection connection = redisTemplate.getConnectionFactory().getConnection()) {
-            connection.serverCommands().flushDb();
-        }
+        redis.clear();
         jdbcTemplate.update("DELETE FROM product_sku_spec");
         jdbcTemplate.update("DELETE FROM product_sku");
         jdbcTemplate.update("DELETE FROM product_outbox");

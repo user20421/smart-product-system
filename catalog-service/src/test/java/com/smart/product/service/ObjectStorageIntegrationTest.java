@@ -2,19 +2,16 @@ package com.smart.product.service;
 
 import com.smart.common.exception.GlobalExceptionHandler;
 import com.smart.common.test.IntegrationTest;
-import com.smart.product.config.ObjectStorageConfiguration;
+import com.smart.common.test.TestResources;
 import com.smart.product.controller.admin.ImageAdminController;
-import org.junit.jupiter.api.AfterAll;
+import com.smart.product.support.ObjectStorageFixture;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.containers.MinIOContainer;
-import org.testcontainers.utility.DockerImageName;
-import software.amazon.awssdk.services.s3.S3Client;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -32,40 +29,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @IntegrationTest
 class ObjectStorageIntegrationTest {
 
-    private static final String BUCKET = "smart-product-images-test";
     private static final byte[] PNG = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     );
 
-    @Container
-    private static final MinIOContainer MINIO = new MinIOContainer(DockerImageName.parse(
-            "cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7"
-    ).asCompatibleSubstituteFor("minio/minio"))
-            .withUserName("test_admin")
-            .withPassword("Test@123456")
-            .withLabel("com.smart.test-resource", "integration");
-
-    private static S3Client s3Client;
+    private static ObjectStorageFixture storage;
     private static MockMvc mockMvc;
 
     @BeforeAll
     static void setUpStorage() {
-        s3Client = new ObjectStorageConfiguration().s3Client(
-                MINIO.getS3URL(), MINIO.getUserName(), MINIO.getPassword()
+        Assumptions.assumeTrue(
+                TestResources.storageEnabled(),
+                "Start the shared MinIO container with STORAGE_ENABLED=true, or use TEST_RESOURCE_MODE=testcontainers"
         );
-        ObjectStorageService storageService = new ObjectStorageService(
-                s3Client, BUCKET, MINIO.getS3URL() + "/" + BUCKET
-        );
-        storageService.initializeBucket();
+        storage = TestResources.manage(new ObjectStorageFixture());
+        storage.initialize();
         mockMvc = MockMvcBuilders
-                .standaloneSetup(new ImageAdminController(storageService))
+                .standaloneSetup(new ImageAdminController(storage.storageService()))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
-    }
-
-    @AfterAll
-    static void closeStorage() {
-        s3Client.close();
     }
 
     @Test
@@ -83,7 +65,7 @@ class ObjectStorageIntegrationTest {
                 .path("data")
                 .path("objectKey")
                 .asText();
-        String imageUrl = MINIO.getS3URL() + "/" + BUCKET + "/" + objectKey;
+        String imageUrl = storage.endpoint() + "/" + storage.bucket() + "/" + objectKey;
 
         HttpResponse<byte[]> publicResponse = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create(imageUrl)).GET().build(),

@@ -1,6 +1,7 @@
 package com.smart.search.controller.response;
 
 import com.smart.search.infrastructure.elasticsearch.ProductSkuDocument;
+import com.smart.search.infrastructure.messaging.ProductEventMessage;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,6 +29,22 @@ public record ProductSearchSkuResponse(
                 document.getStatus(),
                 document.getSpecs().stream()
                         .map(spec -> new ProductSpecResponse(spec.getName(), spec.getValue()))
+                        .toList()
+        );
+    }
+
+    public static ProductSearchSkuResponse fromPayload(ProductEventMessage.SkuPayload payload) {
+        return new ProductSearchSkuResponse(
+                payload.id(),
+                payload.skuNo(),
+                payload.skuName(),
+                payload.price(),
+                payload.marketPrice(),
+                payload.barcode(),
+                payload.imageUrl(),
+                payload.status(),
+                payload.specs().stream()
+                        .map(spec -> new ProductSpecResponse(spec.name(), spec.value()))
                         .toList()
         );
     }

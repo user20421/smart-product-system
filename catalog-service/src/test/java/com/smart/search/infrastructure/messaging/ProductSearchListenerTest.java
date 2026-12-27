@@ -1,7 +1,7 @@
 package com.smart.search.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smart.search.service.ProductSearchService;
+import com.smart.search.service.ElasticsearchProductSearchService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -38,7 +38,7 @@ class ProductSearchListenerTest {
 
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
-    private ProductSearchService productSearchService;
+    private ElasticsearchProductSearchService productSearchService;
     private ProductSearchListener listener;
 
     @BeforeEach
@@ -46,8 +46,10 @@ class ProductSearchListenerTest {
     void setUp() {
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
-        productSearchService = mock(ProductSearchService.class);
-        listener = new ProductSearchListener(new ObjectMapper().findAndRegisterModules(), redisTemplate, productSearchService);
+        productSearchService = mock(ElasticsearchProductSearchService.class);
+        listener = new ProductSearchListener(
+                new ObjectMapper().findAndRegisterModules(), redisTemplate, productSearchService, "search:consumed:"
+        );
         when(redisTemplate.hasKey(CONSUMPTION_KEY)).thenReturn(false);
     }
 

@@ -1,6 +1,6 @@
 package com.smart.member.infrastructure;
 
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
 import com.smart.member.domain.enums.MemberStatus;
 import com.smart.member.infrastructure.mapper.MemberMapper;
 import com.smart.member.infrastructure.po.MemberEntity;
@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @SpringBootTest(classes = MemberDatabaseIntegrationTest.DatabaseConfiguration.class)
-class MemberDatabaseIntegrationTest extends MySqlContainerSupport {
+class MemberDatabaseIntegrationTest extends MySqlTestSupport {
 
     @Autowired
     private MemberMapper memberMapper;

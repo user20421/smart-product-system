@@ -3,28 +3,34 @@ package com.smart.search.infrastructure.messaging;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.product.config.ProductRabbitConfig;
-import com.smart.search.service.ProductSearchService;
+import com.smart.search.service.ElasticsearchProductSearchService;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
 @Component
+@ConditionalOnProperty(name = "search.backend", havingValue = "elasticsearch")
 public class ProductSearchListener {
 
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redisTemplate;
-    private final ProductSearchService productSearchService;
+    private final ElasticsearchProductSearchService productSearchService;
+    private final String consumptionKeyPrefix;
 
     public ProductSearchListener(
             ObjectMapper objectMapper,
             StringRedisTemplate redisTemplate,
-            ProductSearchService productSearchService
+            ElasticsearchProductSearchService productSearchService,
+            @Value("${search.consumption-key-prefix:search:consumed:}") String consumptionKeyPrefix
     ) {
         this.objectMapper = objectMapper;
         this.redisTemplate = redisTemplate;
         this.productSearchService = productSearchService;
+        this.consumptionKeyPrefix = consumptionKeyPrefix;
     }
 
     @RabbitListener(queues = ProductRabbitConfig.QUEUE)
@@ -33,7 +39,7 @@ public class ProductSearchListener {
         if (!"PRODUCT_UPSERT".equals(event.eventType())) {
             return;
         }
-        String consumptionKey = "search:consumed:" + event.eventId();
+        String consumptionKey = consumptionKeyPrefix + event.eventId();
         if (Boolean.TRUE.equals(redisTemplate.hasKey(consumptionKey))) {
             return;
         }

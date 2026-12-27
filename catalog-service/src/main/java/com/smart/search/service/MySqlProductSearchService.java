@@ -1,0 +1,110 @@
+package com.smart.search.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.smart.common.api.PageResponse;
+import com.smart.common.exception.BusinessException;
+import com.smart.product.domain.enums.ProductStatus;
+import com.smart.product.domain.enums.SkuStatus;
+import com.smart.product.infrastructure.mapper.ProductSkuMapper;
+import com.smart.product.infrastructure.mapper.ProductSpuMapper;
+import com.smart.product.infrastructure.po.ProductSkuEntity;
+import com.smart.product.infrastructure.po.ProductSpuEntity;
+import com.smart.product.service.ProductPayloadFactory;
+import com.smart.search.controller.response.ProductSearchResponse;
+import com.smart.search.domain.StorefrontProductQuery;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+@Service
+@ConditionalOnProperty(name = "search.backend", havingValue = "mysql", matchIfMissing = true)
+public class MySqlProductSearchService implements ProductSearchService {
+
+    private final ProductSpuMapper productSpuMapper;
+    private final ProductSkuMapper productSkuMapper;
+    private final ProductPayloadFactory productPayloadFactory;
+
+    public MySqlProductSearchService(
+            ProductSpuMapper productSpuMapper,
+            ProductSkuMapper productSkuMapper,
+            ProductPayloadFactory productPayloadFactory
+    ) {
+        this.productSpuMapper = productSpuMapper;
+        this.productSkuMapper = productSkuMapper;
+        this.productPayloadFactory = productPayloadFactory;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ProductSearchResponse> search(
+            long pageNum,
+            long pageSize,
+            String keyword,
+            Long categoryId,
+            Long brandId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String specName,
+            String specValue
+    ) {
+        validateFilters(minPrice, maxPrice, specName, specValue);
+        StorefrontProductQuery query = new StorefrontProductQuery(
+                normalize(keyword),
+                categoryId,
+                brandId,
+                minPrice,
+                maxPrice,
+                normalize(specName),
+                normalize(specValue),
+                (pageNum - 1) * pageSize,
+                pageSize
+        );
+        long total = productSpuMapper.countStorefront(query);
+        List<ProductSearchResponse> records = total == 0
+                ? List.of()
+                : productPayloadFactory.getProducts(productSpuMapper.selectStorefrontPage(query)).stream()
+                        .map(ProductSearchResponse::fromPayload)
+                        .toList();
+        long pages = pageSize == 0 ? 0 : (total + pageSize - 1) / pageSize;
+        return new PageResponse<>(records, total, pageNum, pageSize, pages);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductSearchResponse getById(Long productId) {
+        ProductSpuEntity entity = productSpuMapper.selectById(productId);
+        boolean hasEnabledSku = entity != null && productSkuMapper.exists(
+                Wrappers.lambdaQuery(ProductSkuEntity.class)
+                        .eq(ProductSkuEntity::getSpuId, productId)
+                        .eq(ProductSkuEntity::getStatus, SkuStatus.ENABLED)
+        );
+        if (entity == null || entity.getStatus() != ProductStatus.ON_SHELF || !hasEnabledSku) {
+            throw new BusinessException("PRODUCT_NOT_FOUND", "商品不存在或已下架", HttpStatus.NOT_FOUND);
+        }
+        return ProductSearchResponse.fromPayload(productPayloadFactory.getProduct(productId));
+    }
+
+    private void validateFilters(BigDecimal minPrice, BigDecimal maxPrice, String specName, String specValue) {
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new BusinessException("SEARCH_PRICE_INVALID", "最低价格不能高于最高价格", HttpStatus.BAD_REQUEST);
+        }
+        boolean hasSpecName = StringUtils.hasText(specName);
+        boolean hasSpecValue = StringUtils.hasText(specValue);
+        if (hasSpecName != hasSpecValue) {
+            throw new BusinessException(
+                    "SEARCH_SPEC_INVALID",
+                    "规格名称和规格值必须同时提供",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+    }
+
+    private String normalize(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
+    }
+}

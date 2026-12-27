@@ -1,7 +1,7 @@
 package com.smart.inventory;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.smart.common.test.MySqlContainerSupport;
+import com.smart.common.test.MySqlTestSupport;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
 import com.smart.inventory.domain.enums.InventoryOperationType;
 import com.smart.inventory.domain.enums.WarehouseStatus;
@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @SpringBootTest(classes = InventoryServiceApplication.class)
-class InventoryReservationIntegrationTest extends MySqlContainerSupport {
+class InventoryReservationIntegrationTest extends MySqlTestSupport {
 
     private static final long SKU_ID = 1001L;
 
