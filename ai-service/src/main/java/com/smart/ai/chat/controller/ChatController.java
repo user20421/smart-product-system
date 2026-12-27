@@ -5,6 +5,8 @@ import com.smart.ai.chat.dto.ChatResponse;
 import com.smart.ai.chat.service.ChatService;
 import com.smart.common.api.ApiResponse;
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -27,5 +29,14 @@ public class ChatController {
             @Valid @RequestBody ChatRequest request
     ) {
         return ApiResponse.success(chatService.chat(memberId, request));
+    }
+
+    @DeleteMapping("/conversations/{conversationId}")
+    public ApiResponse<Void> clearConversation(
+            @RequestHeader("X-User-Id") Long memberId,
+            @PathVariable String conversationId
+    ) {
+        chatService.clearConversation(memberId, conversationId);
+        return ApiResponse.success(null);
     }
 }

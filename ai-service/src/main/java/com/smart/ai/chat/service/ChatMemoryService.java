@@ -30,6 +30,15 @@ public class ChatMemoryService {
         }
     }
 
+    public List<Message> recentHistory(Long memberId, String conversationId, int maxMessages) {
+        List<Message> history = history(memberId, conversationId);
+        return history.subList(Math.max(0, history.size() - maxMessages), history.size());
+    }
+
+    public void clear(Long memberId, String conversationId) {
+        histories.remove(key(memberId, conversationId));
+    }
+
     public void append(Long memberId, String conversationId, Message userMessage, Message assistantMessage) {
         String key = key(memberId, conversationId);
         synchronized (histories) {

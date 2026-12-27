@@ -1,7 +1,15 @@
 package com.smart.ai.chat.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.ai.chat.dto.ChatRequest;
+import com.smart.ai.chat.intent.BusinessIntentService;
+import com.smart.ai.chat.intent.FastIntentService;
+import com.smart.ai.chat.intent.IntentClassificationService;
 import com.smart.ai.chat.model.ChatIntent;
+import com.smart.ai.order.OrderClient;
+import com.smart.ai.order.OrderQueryService;
+import com.smart.ai.order.dto.OrderDTO;
+import com.smart.ai.order.dto.OrderItemDTO;
 import com.smart.ai.tool.MemberProfileService;
 import com.smart.ai.tool.ProductQueryService;
 import com.smart.common.api.ApiResponse;
@@ -31,10 +39,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -49,21 +60,31 @@ class ChatServiceTest {
     private PromotionClient promotionClient;
     @Mock
     private MemberProfileClient memberProfileClient;
+    @Mock
+    private OrderClient orderClient;
 
     private ChatService chatService;
+    private ChatMemoryService memoryService;
 
     @BeforeEach
     void setUp() {
+        memoryService = new ChatMemoryService();
+        ConversationContextService contextService = new ConversationContextService(new ObjectMapper());
         chatService = new ChatService(
-                ChatClient.builder(chatModel),
-                new ProductQueryService(storefrontProductClient, promotionClient),
-                new MemberProfileService(memberProfileClient),
-                new ChatMemoryService()
+                new FastIntentService(),
+                new IntentClassificationService(ChatClient.builder(chatModel), memoryService, contextService),
+                new BusinessIntentService(
+                        new MemberProfileService(memberProfileClient),
+                        new ProductQueryService(storefrontProductClient, promotionClient),
+                        new OrderQueryService(orderClient)
+                ),
+                memoryService,
+                contextService
         );
     }
 
     @Test
-    void shouldAnswerCurrentUsername() {
+    void shouldAnswerCurrentUsernameWithoutModel() {
         when(memberProfileClient.getProfile(1001L)).thenReturn(ApiResponse.success(
                 new MemberProfileDTO(1001L, "deploy_user", "13900000000", "演示用户", "ENABLED", 0)
         ));
@@ -89,47 +110,164 @@ class ChatServiceTest {
                         )
                 ))
         ));
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":1,"intent":"PRODUCT_DETAIL","params":{"keyword":"华为 Mate80"},"answer":null}
+                """));
 
         var response = chatService.chat(1001L, new ChatRequest(null, "帮我查一下华为 Mate80 多少钱"));
 
         assertEquals(ChatIntent.PRODUCT_DETAIL, response.intent());
-        assertTrue(response.answer().contains("华为 Mate 80"));
         assertTrue(response.answer().contains("活动价"));
         assertTrue(response.answer().contains("3499.30"));
+    }
+
+    @Test
+    void shouldReturnProductListWithoutModel() {
+        when(storefrontProductClient.search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(ApiResponse.success(new PageResponse<>(List.of(product()), 1, 1, 5, 1)));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "推荐商品"));
+
+        assertEquals(ChatIntent.PRODUCT_SEARCH, response.intent());
+        assertEquals(1, response.products().size());
         verify(chatModel, never()).call(any(Prompt.class));
     }
 
     @Test
-    void shouldReturnProductList() {
-        when(storefrontProductClient.search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(ApiResponse.success(new PageResponse<>(List.of(product()), 1, 1, 5, 1)));
-
-        var response = chatService.chat(1001L, new ChatRequest(null, "有什么商品"));
-
-        assertEquals(ChatIntent.PRODUCT_SEARCH, response.intent());
-        assertEquals(1, response.products().size());
-        assertTrue(response.answer().contains("华为 Mate 80"));
-    }
-
-    @Test
-    void shouldUseModelForGeneralChat() {
-        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("很高兴和你聊天。"));
+    void shouldUseSingleModelCallForGeneralChat() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":0,"intent":"CHAT","params":{},"answer":"很高兴和你聊天。"}
+                """));
 
         var response = chatService.chat(1001L, new ChatRequest(null, "今天心情不错"));
 
         assertEquals(ChatIntent.GENERAL_CHAT, response.intent());
         assertEquals("很高兴和你聊天。", response.answer());
+        verify(chatModel, times(1)).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldNotQueryOrdersForNegativeRequest() {
+        var response = chatService.chat(1001L, new ChatRequest(null, "不帮我查询最近的3个下单"));
+
+        assertEquals(ChatIntent.NO_ACTION, response.intent());
+        verify(orderClient, never()).recent(anyLong(), anyInt());
+        verify(chatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldRejectMultipleIntents() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":2,"intent":"MULTIPLE","params":{},"answer":null}
+                """));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "查询商品并取消订单"));
+
+        assertEquals(ChatIntent.MULTIPLE_INTENT, response.intent());
+        verify(orderClient, never()).recent(anyLong(), anyInt());
+        verify(storefrontProductClient, never()).search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReturnRecentOrdersWithoutModel() {
+        when(orderClient.recent(1001L, 3)).thenReturn(ApiResponse.success(
+                new PageResponse<>(List.of(order(1), order(2), order(3)), 3, 1, 3, 1)
+        ));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "帮我查询一下最近的3个下单"));
+
+        assertEquals(ChatIntent.ORDER_SEARCH, response.intent());
+        assertEquals(3, response.orders().size());
+        assertFalse(response.truncated());
+        verify(chatModel, never()).call(any(Prompt.class));
+    }
+
+    @Test
+    void shouldLimitLargeOrderResultAndProvidePageLink() {
+        when(orderClient.recent(1001L, 5)).thenReturn(ApiResponse.success(
+                new PageResponse<>(List.of(order(1), order(2), order(3), order(4), order(5)), 20, 1, 5, 4)
+        ));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "查询最近20个订单"));
+
+        assertEquals(ChatIntent.ORDER_SEARCH, response.intent());
+        assertEquals(5, response.orders().size());
+        assertTrue(response.truncated());
+        assertEquals("/orders", response.viewAllUrl());
+        assertTrue(response.answer().contains("最近20个订单"));
+        assertTrue(response.answer().contains("最近5个"));
+    }
+
+    @Test
+    void shouldUseStructuredContextForFollowUpQuestion() {
+        ProductSearchDTO product = product();
+        when(storefrontProductClient.search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(ApiResponse.success(new PageResponse<>(List.of(product), 1, 1, 5, 1)));
+        when(storefrontProductClient.getById(10000L)).thenReturn(ApiResponse.success(product));
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(modelResponse("""
+                        {"count":1,"intent":"PRODUCT_DETAIL","params":{"keyword":"华为 Mate80"},"answer":null}
+                        """));
+
+        chatService.chat(1001L, new ChatRequest("conversation-1", "华为 Mate80 怎么样"));
+        var response = chatService.chat(1001L, new ChatRequest("conversation-1", "它多少钱"));
+
+        verify(chatModel, times(1)).call(any(Prompt.class));
+        verify(storefrontProductClient).getById(10000L);
+        assertEquals(ChatIntent.PRODUCT_DETAIL, response.intent());
+    }
+
+    @Test
+    void shouldReturnOrderDetail() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":1,"intent":"ORDER_QUERY_DETAIL","params":{"orderId":"123456"},"answer":null}
+                """));
+        when(orderClient.detail(1001L, 123456L)).thenReturn(ApiResponse.success(order(123456)));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "订单123456发货了吗"));
+
+        assertEquals(ChatIntent.ORDER_DETAIL, response.intent());
+        assertTrue(response.answer().contains("运单号"));
+        assertTrue(response.answer().contains("售后状态"));
+        assertEquals("/orders/123456", response.viewAllUrl());
     }
 
     @Test
     void shouldFallbackWhenNoProductMatches() {
         when(storefrontProductClient.search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(ApiResponse.success(new PageResponse<>(List.of(), 0, 1, 5, 0)));
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":1,"intent":"PRODUCT_SEARCH","params":{"keyword":"不存在的"},"answer":null}
+                """));
 
         var response = chatService.chat(1001L, new ChatRequest(null, "查一下不存在的商品"));
 
         assertEquals(ChatIntent.FALLBACK, response.intent());
         assertTrue(response.answer().contains("没有找到"));
+    }
+
+    @Test
+    void shouldFallbackForUnknownIntent() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":0,"intent":"UNKNOWN","params":{},"answer":null}
+                """));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "帮我弄一下那个"));
+
+        assertEquals(ChatIntent.FALLBACK, response.intent());
+        assertTrue(response.answer().contains("无法确定"));
+    }
+
+    @Test
+    void shouldRejectInvalidOrderLimit() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":1,"intent":"ORDER_QUERY_RECENT","params":{"limit":0},"answer":null}
+                """));
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "查询最近0个订单"));
+
+        assertEquals(ChatIntent.FALLBACK, response.intent());
+        verify(orderClient, never()).recent(anyLong(), anyInt());
     }
 
     @Test
@@ -142,6 +280,18 @@ class ChatServiceTest {
         assertTrue(response.answer().contains("暂时无法"));
     }
 
+    @Test
+    void shouldClearConversationOnLogout() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
+                {"count":0,"intent":"CHAT","params":{},"answer":"你好"}
+                """));
+        chatService.chat(1001L, new ChatRequest("conversation-1", "你好"));
+
+        chatService.clearConversation(1001L, "conversation-1");
+
+        assertTrue(memoryService.history(1001L, "conversation-1").isEmpty());
+    }
+
     private ChatResponse modelResponse(String content) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
     }
@@ -151,6 +301,15 @@ class ChatServiceTest {
                 10000L, "SPU20260001", "华为 Mate 80", "旗舰智能手机", null,
                 1110L, "智能手机", List.of(1000L, 1100L, 1110L), 200L, "华为",
                 new BigDecimal("4999.00"), new BigDecimal("5499.00"), Instant.now(), List.of()
+        );
+    }
+
+    private OrderDTO order(long id) {
+        return new OrderDTO(
+                id, "ORD" + id, "SHIPPED", 1, new BigDecimal("4999.00"),
+                LocalDateTime.of(2026, 12, 28, 1, 0),
+                "顺丰速运", "SF" + id, LocalDateTime.of(2026, 12, 28, 2, 0),
+                "NONE", List.of(new OrderItemDTO("华为 Mate 80 12GB+256GB", 1))
         );
     }
 }
