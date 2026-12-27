@@ -1,0 +1,11 @@
+.git
+.idea
+.vscode
+.env
+.env.*
+**/src
+**/target/*
+!**/target/*.jar
+deploy/skywalking/agent
+deploy/skywalking/.work
+**/*.log

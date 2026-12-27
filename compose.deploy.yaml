@@ -1,0 +1,197 @@
+x-backend-build: &backend-build
+  context: .
+  dockerfile: deploy/docker/backend.Dockerfile
+  args: &backend-build-args
+    BASE_IMAGE: ${BACKEND_BASE_IMAGE:-docker.m.daocloud.io/library/eclipse-temurin:21-jre-alpine}
+
+x-backend-defaults: &backend-defaults
+  restart: unless-stopped
+  mem_limit: 512m
+  environment: &backend-environment
+    TZ: Asia/Shanghai
+    SPRING_PROFILES_ACTIVE: local
+    SERVER_ADDRESS: 0.0.0.0
+    NACOS_SERVER_ADDR: nacos:8848
+    MYSQL_HOST: mysql
+    MYSQL_PORT: "3306"
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-Redis@123456}
+    RABBITMQ_HOST: rabbitmq
+    RABBITMQ_PORT: "5672"
+    RABBITMQ_USER: ${RABBITMQ_USER:-smart_admin}
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-Rabbit@123456}
+    RABBITMQ_VHOST: ${RABBITMQ_VHOST:-smart-product}
+    JWT_SECRET: "${JWT_SECRET:-SmartProductLocalJwtSecret2026!ChangeMe}"
+    INTERNAL_SERVICE_TOKEN: "${INTERNAL_SERVICE_TOKEN:-SmartProductLocalInternalToken2026!ChangeMe}"
+    FRONTEND_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+    SENTINEL_ENABLED: "false"
+    STORAGE_ENABLED: "false"
+    JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70.0 -XX:InitialRAMPercentage=15.0 -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai"
+  healthcheck: &backend-healthcheck
+    test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:$$SERVER_PORT/actuator/health || exit 1"]
+    interval: 10s
+    timeout: 5s
+    retries: 18
+    start_period: 60s
+
+services:
+  user-service:
+    <<: *backend-defaults
+    image: smart-product/user-service:local
+    container_name: smart-product-user-service
+    build:
+      <<: *backend-build
+      args:
+        <<: *backend-build-args
+        JAR_FILE: user-service/target/user-service-0.0.1-SNAPSHOT.jar
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8082"
+      NACOS_DISCOVERY_IP: user-service
+      MYSQL_DATABASE: smart_product_system
+      MYSQL_USER: system_app
+      MYSQL_PASSWORD: System@123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+
+  inventory-service:
+    <<: *backend-defaults
+    image: smart-product/inventory-service:local
+    container_name: smart-product-inventory-service
+    build:
+      <<: *backend-build
+      args:
+        <<: *backend-build-args
+        JAR_FILE: inventory-service/target/inventory-service-0.0.1-SNAPSHOT.jar
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8083"
+      NACOS_DISCOVERY_IP: inventory-service
+      MYSQL_DATABASE: smart_product_inventory
+      MYSQL_USER: inventory_app
+      MYSQL_PASSWORD: Inventory@123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+
+  catalog-service:
+    <<: *backend-defaults
+    image: smart-product/catalog-service:local
+    container_name: smart-product-catalog-service
+    build:
+      <<: *backend-build
+      args:
+        <<: *backend-build-args
+        JAR_FILE: catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8081"
+      NACOS_DISCOVERY_IP: catalog-service
+      MYSQL_DATABASE: smart_product_catalog
+      MYSQL_USER: catalog_app
+      MYSQL_PASSWORD: Catalog@123456
+      SEARCH_BACKEND: elasticsearch
+      ELASTICSEARCH_URI: http://elasticsearch:9200
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+
+  order-service:
+    <<: *backend-defaults
+    image: smart-product/order-service:local
+    container_name: smart-product-order-service
+    build:
+      <<: *backend-build
+      args:
+        <<: *backend-build-args
+        JAR_FILE: order-service/target/order-service-0.0.1-SNAPSHOT.jar
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8087"
+      NACOS_DISCOVERY_IP: order-service
+      MYSQL_DATABASE: smart_product_order
+      MYSQL_USER: order_app
+      MYSQL_PASSWORD: Order@123456
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+
+  gateway:
+    <<: *backend-defaults
+    image: smart-product/gateway:local
+    container_name: smart-product-gateway
+    build:
+      <<: *backend-build
+      args:
+        <<: *backend-build-args
+        JAR_FILE: gateway/target/gateway-0.0.1-SNAPSHOT.jar
+    environment:
+      <<: *backend-environment
+      SERVER_PORT: "8080"
+      NACOS_DISCOVERY_IP: gateway
+    depends_on:
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      inventory-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  frontend:
+    image: smart-product-ui:local
+    container_name: smart-product-ui
+    build:
+      context: ../smart-product-ui
+      dockerfile: deploy/docker/frontend.Dockerfile
+      args:
+        NODE_BASE_IMAGE: ${NODE_BASE_IMAGE:-docker.m.daocloud.io/library/node:24-alpine}
+        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-docker.m.daocloud.io/library/nginx:1.29-alpine}
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:80"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

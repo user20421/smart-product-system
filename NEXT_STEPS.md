@@ -49,6 +49,18 @@
 13. SkyWalking UI：`http://127.0.0.1:18088`，Agent 默认上报到 `127.0.0.1:11800`，可通过 `SW_AGENT_NAME` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 调整。
 14. 需要 Sentinel 时，执行 `docker compose --profile sentinel up -d sentinel`，并在启动 Gateway 和订单服务时设置 `SENTINEL_ENABLED=true`。Dashboard：`http://127.0.0.1:8858`，默认账号 `sentinel / sentinel`；规则文件位于 `deploy/sentinel/rules`，对应 Nacos 的 `SENTINEL_GROUP`。
 
+## 本机容器部署演练
+
+- 后端共用 `deploy/docker/backend.Dockerfile`，按模块传入可执行 JAR，使用 Java 21 和非 root 用户运行；Nacos 日志目录及权限已在镜像中配置。
+- 前端使用 `../smart-product-ui/deploy/docker/frontend.Dockerfile` 多阶段构建，Nginx 配置位于 `../smart-product-ui/deploy/nginx.conf`，支持 Vue 路由回退、静态资源缓存及 `/api` 反向代理。
+- 本机演练使用 `local` 配置，复用现有数据库和演示数据，容器间通过服务名连接。启动 MySQL、Redis、RabbitMQ、Nacos、Elasticsearch、Seata、五个后端及前端，共 12 个容器；MinIO、SkyWalking、Sentinel 不启动，应用设置 `STORAGE_ENABLED=false` 和 `SENTINEL_ENABLED=false`。
+- 修改 Java 代码后先在 PowerShell 执行 `./mvnw.cmd -DskipTests package` 生成可执行 JAR。
+- 启动指定基础设施：`docker compose -f compose.yaml --profile search up -d mysql redis rabbitmq nacos elasticsearch seata`。
+- 构建并启动全部应用：`docker compose -f compose.yaml -f compose.deploy.yaml --profile search up -d --build`。
+- 查看状态：`docker compose -f compose.yaml -f compose.deploy.yaml --profile search ps`；查看单个容器日志：`docker logs --tail 100 <容器名>`。
+- 默认通过 DaoCloud 拉取 Java、Node 和 Nginx 基础镜像；可分别用 `BACKEND_BASE_IMAGE`、`NODE_BASE_IMAGE`、`NGINX_BASE_IMAGE` 改为其他镜像源，Dockerfile 中保留对应官方镜像的默认值。
+- 商城入口仍为 `http://127.0.0.1:5173/storefront`，Gateway 为 `http://127.0.0.1:8080`。已验证活动商品、ES 搜索、管理员登录以及普通会员注册和会员中心；演练会员为 `deploy_user / Deploy@123456`。
+
 ## 生产配置
 
 - 通过 `SPRING_PROFILES_ACTIVE=prod` 启用生产配置，服务凭证不再使用本地默认值。
