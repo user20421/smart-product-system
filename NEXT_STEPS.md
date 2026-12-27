@@ -3,7 +3,7 @@
 ## 当前状态
 
 - `user-service`：统一管理后台用户、普通会员、登录鉴权和收货地址，端口 `8082`。
-- `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，本地默认 `SEARCH_BACKEND=mysql`，`prod` 默认 `elasticsearch`；ES 模式通过 RabbitMQ 同步搜索索引。
+- `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，本地默认 `SEARCH_BACKEND=mysql`，`prod` 默认 `elasticsearch`；ES 模式通过 RabbitMQ 同步搜索索引。每 30 分钟统一选择 3 个 SPU，全部 SKU 打 7 折，活动接口为 `/api/open/promotions/current`。
 - `order-service`：统一管理购物车、订单、模拟支付、超时取消、发货、确认收货和售后，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。系统自动生成智能物流与唯一运单号，会员可按商品和数量申请整单或部分退款，管理员按整份申请审批。
 - `inventory-service`：独立负责库存预占、释放、支付后扣减和售后按量回补，端口 `8083`；库存流水与售后单号保证回补幂等，累计回补不超过原扣减数量。
 - `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
@@ -14,6 +14,7 @@
 - 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
 - 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
 - Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；MySQL 模式直接查询最新商品数据，不生成搜索事件。
+- 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、互斥锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
 - Sentinel：Dashboard 监听本机 `8858`，规则通过 Nacos `SENTINEL_GROUP` 持久化；登录与注册接口默认限流 `5 QPS`，库存服务按异常比例熔断。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
 - 安全：生产跨域地址通过 `FRONTEND_ORIGINS` 配置，Gateway 增加安全响应头，内部接口禁止外部访问；生产 Feign 请求日志关闭，本地 Sentinel Actuator 仅用于调试。
@@ -22,13 +23,14 @@
 - 图片存储：商品和 SKU 图片通过 `catalog-service` 上传至 MinIO，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和持久化数据卷。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
 - 生产配置：五个服务均提供 `application-prod.yml`，数据库、中间件地址和凭证通过环境变量注入，`prod` 不加载 `local` 种子数据。
 - 可观测性：使用 SkyWalking OAP/UI `10.4.0`、Java Agent `9.8.0` 和 Logstash Encoder `8.1`；本地日志包含 TID，生产日志输出带 TraceId 的 JSON，遥测数据保存到 Elasticsearch 的 `smart-product` 命名空间。SkyWalking 容器与 Agent 均为按需启用。
-- 自动化测试：后端默认无 ES 模式执行 39 个测试，启用 ES 时执行 43 个测试，覆盖 MySQL 搜索、ES 与 MQ 联动及启动补偿、订单履约与售后、库存回补、Sentinel 和 Gateway；另有 2 个 MinIO 实际上传测试按需启用。前端 6 个 Playwright 测试覆盖商城搜索、登录拦截、管理员登录页角色精简、发货与售后审核、会员确认收货及部分退款。
+- 自动化测试：后端默认无 ES 模式执行 40 个测试，启用 ES 时执行 44 个测试，覆盖 MySQL 搜索、ES 与 MQ 联动及启动补偿、订单履约与售后、库存回补、活动统一选价与缓存并发、Sentinel 和 Gateway；另有 2 个 MinIO 实际上传测试按需启用。前端 7 个 Playwright 测试覆盖商城搜索、登录拦截、管理员登录页角色精简、发货与售后审核、会员确认收货及部分退款、抢购商品与活动价展示。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
 - 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；发货、确认收货、整单/部分退款、重复审批、库存回补和真实 HTTP 履约售后闭环也已验证；临时测试数据已清理，现有会员及订单已保留。
+- 抢购活动已通过真实 HTTP 完整链路验证：同窗口统一展示 3 个商品，活动价下单、支付、自动发货、确认收货、按实付价部分退款及重复审批均正确；验证数据已清理，库存已恢复。
 
 ## 后续开发顺序
 
-1. 后续引入商品或查询缓存时，同步设计缓存穿透、击穿和雪崩防护；高并发与长时间连续运行的专项压测另行开展。
+1. 后续按需评估普通商品缓存、更多性能优化和长时间连续运行的专项压测；新增缓存时继续同步设计穿透、击穿和雪崩防护。
 
 ## 恢复开发
 
@@ -54,7 +56,7 @@
 - Nacos 使用 `NACOS_SERVER_ADDR` 和 `NACOS_DISCOVERY_IP`；业务数据库使用 `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER` 和 `MYSQL_PASSWORD`。
 - 商品与订单服务配置 RabbitMQ；商品服务配置 `SEARCH_BACKEND=elasticsearch`、`ELASTICSEARCH_URI` 和全部 `STORAGE_*` 项，并通过 `docker compose --profile search up -d elasticsearch` 启动 ES。
 - 商品、用户和 Gateway 配置 `REDIS_HOST`、`REDIS_PASSWORD`；用户与 Gateway 配置 `JWT_SECRET`；四个业务服务配置 `INTERNAL_SERVICE_TOKEN`。
-- `SERVER_ADDRESS`、`SERVER_PORT`、`FRONTEND_ORIGINS`、`SENTINEL_DASHBOARD`、`SENTINEL_CLIENT_IP`、`SENTINEL_TRANSPORT_PORT` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 按部署环境设置，生产日志为带 TraceId 的 JSON；生产 Sentinel 客户端默认启用，可用 `SENTINEL_ENABLED=false` 关闭。
+- `SERVER_ADDRESS`、`SERVER_PORT`、`FRONTEND_ORIGINS`、`SENTINEL_DASHBOARD`、`SENTINEL_CLIENT_IP`、`SENTINEL_TRANSPORT_PORT`、`PROMOTION_SELECTION_SEED` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 按部署环境设置，生产日志为带 TraceId 的 JSON；生产 Sentinel 客户端默认启用，可用 `SENTINEL_ENABLED=false` 关闭。
 
 ## 集成测试资源
 
@@ -70,6 +72,7 @@
 
 - 后端完整构建及测试：`./mvnw clean verify`。
 - 单独运行 ES 搜索集成测试：`docker compose --profile search up -d elasticsearch && SEARCH_BACKEND=elasticsearch ./mvnw -pl catalog-service -am -Dtest=CatalogSearchIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+- 单独运行活动与缓存集成测试：`./mvnw -pl catalog-service -am -Dtest=PromotionIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。
 - 单独运行一个测试方法时，在 `-Dtest` 的类名后添加 `#方法名`。
 - 默认集成测试需要先启动开发基础设施；Testcontainers 模式需要本机 Docker 正常运行，均不依赖 GitHub 云端 CI。
 - 前端生产构建：`npm run build`。

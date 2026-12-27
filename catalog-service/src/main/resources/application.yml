@@ -102,6 +102,10 @@ search:
   index-name: ${SEARCH_INDEX_NAME:products}
   consumption-key-prefix: ${SEARCH_CONSUMPTION_KEY_PREFIX:search:consumed:}
 
+promotion:
+  selection-seed: ${PROMOTION_SELECTION_SEED:smart-product-promotion}
+  cache-prefix: ${PROMOTION_CACHE_PREFIX:promotion:window:}
+
 management:
   health:
     elasticsearch:

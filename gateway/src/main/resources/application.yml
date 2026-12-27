@@ -79,7 +79,7 @@ spring:
         - id: catalog-service
           uri: lb://catalog-service
           predicates:
-            - Path=/api/admin/products/**,/api/admin/files/**,/api/admin/categories/**,/api/admin/brands/**,/api/admin/skus/**,/api/open/categories/**,/api/open/brands/**
+            - Path=/api/admin/products/**,/api/admin/files/**,/api/admin/categories/**,/api/admin/brands/**,/api/admin/skus/**,/api/open/categories/**,/api/open/brands/**,/api/open/promotions/**
       globalcors:
         cors-configurations:
           '[/**]':

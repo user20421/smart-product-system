@@ -7,6 +7,7 @@ import com.smart.product.infrastructure.mapper.ProductSpuMapper;
 import com.smart.product.infrastructure.po.ProductOutboxEntity;
 import com.smart.product.infrastructure.po.ProductSpuEntity;
 import com.smart.search.infrastructure.messaging.ProductEventMessage;
+import com.smart.promotion.service.PromotionService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -25,23 +26,27 @@ public class ProductEventService {
     private final ProductPayloadFactory productPayloadFactory;
     private final ObjectMapper objectMapper;
     private final String searchBackend;
+    private final PromotionService promotionService;
 
     public ProductEventService(
             ProductOutboxMapper productOutboxMapper,
             ProductSpuMapper productSpuMapper,
             ProductPayloadFactory productPayloadFactory,
             ObjectMapper objectMapper,
-            @Value("${search.backend:mysql}") String searchBackend
+            @Value("${search.backend:mysql}") String searchBackend,
+            PromotionService promotionService
     ) {
         this.productOutboxMapper = productOutboxMapper;
         this.productSpuMapper = productSpuMapper;
         this.productPayloadFactory = productPayloadFactory;
         this.objectMapper = objectMapper;
         this.searchBackend = searchBackend;
+        this.promotionService = promotionService;
     }
 
     @Transactional(propagation = Propagation.REQUIRED, rollbackFor = Exception.class)
     public void recordProductUpsert(Long productId) {
+        promotionService.evictCurrentWindow();
         if (!isElasticsearch()) {
             return;
         }

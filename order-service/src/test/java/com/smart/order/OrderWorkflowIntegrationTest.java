@@ -44,6 +44,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -337,6 +342,67 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
         assertEquals(1, afterSaleService.listForMember(memberId, completed.id()).size());
         assertEquals(1, refundRecordMapper.selectCount(null));
         assertThrows(BusinessException.class, () -> afterSaleService.reject(afterSale.id()));
+    }
+
+    @Test
+    void shouldPreventConcurrentAfterSaleQuantityExceeded() throws Exception {
+        long memberId = 107L;
+        OrderResponse completed = createCompletedOrder(memberId, 2, "CONCURRENT-AFTER-SALE");
+        Long orderItemId = completed.items().get(0).id();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger();
+        AtomicInteger conflicts = new AtomicInteger();
+        try {
+            List<Future<Void>> results = executor.invokeAll(List.of(
+                    () -> {
+                        start.countDown();
+                        start.await();
+                        applyConcurrently(memberId, completed.id(), orderItemId, "AS-CONCURRENT-1", successes, conflicts);
+                        return null;
+                    },
+                    () -> {
+                        start.countDown();
+                        start.await();
+                        applyConcurrently(memberId, completed.id(), orderItemId, "AS-CONCURRENT-2", successes, conflicts);
+                        return null;
+                    }
+            ));
+            for (Future<Void> result : results) {
+                result.get();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, successes.get());
+        assertEquals(1, conflicts.get());
+        assertEquals(1, afterSaleMapper.selectCount(null));
+    }
+
+    private void applyConcurrently(
+            long memberId,
+            long orderId,
+            long orderItemId,
+            String requestNo,
+            AtomicInteger successes,
+            AtomicInteger conflicts
+    ) {
+        try {
+            afterSaleService.apply(
+                    memberId,
+                    orderId,
+                    new AfterSaleCreateRequest(requestNo, "并发售后", List.of(
+                            new AfterSaleCreateRequest.Item(orderItemId, 2)
+                    ))
+            );
+            successes.incrementAndGet();
+        } catch (BusinessException exception) {
+            if (!"AFTER_SALE_QUANTITY_EXCEEDED".equals(exception.getCode())) {
+                throw exception;
+            }
+            conflicts.incrementAndGet();
+        }
     }
 
     private OrderResponse createCompletedOrder(long memberId, int quantity, String requestPrefix) {

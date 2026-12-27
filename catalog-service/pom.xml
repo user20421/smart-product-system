@@ -21,6 +21,15 @@
         </dependency>
         <dependency>
             <groupId>com.smart</groupId>
+            <artifactId>inventory-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.smart</groupId>
             <artifactId>common-web</artifactId>
             <version>${project.version}</version>
         </dependency>

@@ -30,5 +30,10 @@ public abstract class MySqlTestSupport {
         registry.add("spring.datasource.url", () -> TestResources.mysql().jdbcUrl());
         registry.add("spring.datasource.username", () -> TestResources.mysql().username());
         registry.add("spring.datasource.password", () -> TestResources.mysql().password());
+        registry.add("spring.data.redis.host", () -> TestResources.redis().host());
+        registry.add("spring.data.redis.port", () -> TestResources.redis().port());
+        registry.add("spring.data.redis.password", () -> TestResources.redis().password());
+        registry.add("spring.data.redis.database", () -> TestResources.redis().database());
+        registry.add("promotion.cache-prefix", () -> TestResources.redis().keyPrefix() + "promotion:window:");
     }
 }

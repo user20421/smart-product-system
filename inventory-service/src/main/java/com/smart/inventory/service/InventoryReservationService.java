@@ -3,6 +3,8 @@ package com.smart.inventory.service;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.common.exception.BusinessException;
+import com.smart.inventory.api.dto.InventoryAvailabilityRequest;
+import com.smart.inventory.api.dto.InventoryAvailabilityResponse;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
 import com.smart.inventory.api.dto.InventoryRestockRequest;
 import com.smart.inventory.domain.InventoryDomainService;
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class InventoryReservationService {
@@ -34,6 +38,22 @@ public class InventoryReservationService {
         this.inventoryStockMapper = inventoryStockMapper;
         this.inventoryFlowMapper = inventoryFlowMapper;
         this.inventoryDomainService = inventoryDomainService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InventoryAvailabilityResponse> getAvailability(InventoryAvailabilityRequest request) {
+        Map<Long, List<InventoryStockEntity>> stocksBySku = inventoryStockMapper.selectList(
+                        Wrappers.lambdaQuery(InventoryStockEntity.class)
+                                .in(InventoryStockEntity::getSkuId, request.skuIds())
+                ).stream()
+                .collect(Collectors.groupingBy(InventoryStockEntity::getSkuId));
+        return stocksBySku.entrySet().stream()
+                .map(entry -> new InventoryAvailabilityResponse(
+                        entry.getKey(),
+                        entry.getValue().stream().mapToLong(InventoryStockEntity::getAvailableQty).sum(),
+                        entry.getValue().stream().mapToLong(InventoryStockEntity::getLockedQty).sum()
+                ))
+                .toList();
     }
 
     @Transactional(rollbackFor = Exception.class)

@@ -24,6 +24,7 @@ import com.smart.order.infrastructure.po.OrderItemEntity;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -66,7 +67,7 @@ public class AfterSaleService {
         this.remoteCallExecutor = remoteCallExecutor;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public AfterSaleResponse apply(Long memberId, Long orderId, AfterSaleCreateRequest request) {
         String requestNo = request.requestNo().trim();
         AfterSaleEntity existing = afterSaleMapper.selectOne(

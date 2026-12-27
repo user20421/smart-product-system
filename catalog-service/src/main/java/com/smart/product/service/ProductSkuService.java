@@ -19,6 +19,7 @@ import com.smart.product.infrastructure.mapper.ProductSpuMapper;
 import com.smart.product.infrastructure.po.ProductSkuEntity;
 import com.smart.product.infrastructure.po.ProductSkuSpecEntity;
 import com.smart.product.infrastructure.po.ProductSpuEntity;
+import com.smart.promotion.service.PromotionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +39,7 @@ public class ProductSkuService {
     private final ProductDomainService productDomainService;
     private final ProductSkuDomainService productSkuDomainService;
     private final ProductEventService productEventService;
+    private final PromotionService promotionService;
 
     public ProductSkuService(
             ProductSkuMapper productSkuMapper,
@@ -45,7 +47,8 @@ public class ProductSkuService {
             ProductSpuMapper productSpuMapper,
             ProductDomainService productDomainService,
             ProductSkuDomainService productSkuDomainService,
-            ProductEventService productEventService
+            ProductEventService productEventService,
+            PromotionService promotionService
     ) {
         this.productSkuMapper = productSkuMapper;
         this.productSkuSpecMapper = productSkuSpecMapper;
@@ -53,6 +56,7 @@ public class ProductSkuService {
         this.productDomainService = productDomainService;
         this.productSkuDomainService = productSkuDomainService;
         this.productEventService = productEventService;
+        this.promotionService = promotionService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -151,7 +155,7 @@ public class ProductSkuService {
                 spu.getStatus().getCode(),
                 sku.getSkuNo(),
                 sku.getSkuName(),
-                sku.getPrice(),
+                promotionService.getEffectivePrice(sku.getSpuId(), sku.getId(), sku.getPrice()),
                 sku.getImageUrl(),
                 sku.getStatus().getCode(),
                 specs

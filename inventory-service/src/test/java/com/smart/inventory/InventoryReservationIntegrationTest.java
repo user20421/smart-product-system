@@ -14,12 +14,20 @@ import com.smart.inventory.infrastructure.po.InventoryFlowEntity;
 import com.smart.inventory.infrastructure.po.InventoryStockEntity;
 import com.smart.inventory.infrastructure.po.WarehouseEntity;
 import com.smart.inventory.service.InventoryReservationService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,6 +45,8 @@ class InventoryReservationIntegrationTest extends MySqlTestSupport {
     private InventoryFlowMapper inventoryFlowMapper;
     @Autowired
     private WarehouseMapper warehouseMapper;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Long stockId;
 
@@ -64,6 +74,13 @@ class InventoryReservationIntegrationTest extends MySqlTestSupport {
         stock.setDeleted(0);
         inventoryStockMapper.insert(stock);
         stockId = stock.getId();
+    }
+
+    @AfterEach
+    void cleanTestData() {
+        jdbcTemplate.update("DELETE FROM inventory_flow");
+        jdbcTemplate.update("DELETE FROM inventory_stock");
+        jdbcTemplate.update("DELETE FROM warehouse");
     }
 
     @Test
@@ -95,6 +112,55 @@ class InventoryReservationIntegrationTest extends MySqlTestSupport {
                 new InventoryRestockRequest(101L, "AS-2", "ORDER-PAID", SKU_ID, 2)
         ));
         assertStock(19L, 0L);
+    }
+
+    @Test
+    void shouldPreventOversellWhenReservationsAreConcurrent() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger();
+        AtomicInteger conflicts = new AtomicInteger();
+        try {
+            List<Future<Void>> results = executor.invokeAll(List.of(
+                    () -> {
+                        awaitStart(start);
+                        reserveConcurrently("ORDER-CONCURRENT-A", successes, conflicts);
+                        return null;
+                    },
+                    () -> {
+                        awaitStart(start);
+                        reserveConcurrently("ORDER-CONCURRENT-B", successes, conflicts);
+                        return null;
+                    }
+            ));
+            for (Future<Void> result : results) {
+                result.get();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(1, successes.get());
+        assertEquals(1, conflicts.get());
+        assertStock(5L, 15L);
+        assertEquals(1,
+                flowCount("ORDER-CONCURRENT-A", InventoryOperationType.RESERVE)
+                        + flowCount("ORDER-CONCURRENT-B", InventoryOperationType.RESERVE)
+        );
+    }
+
+    private void reserveConcurrently(String orderNo, AtomicInteger successes, AtomicInteger conflicts) {
+        try {
+            inventoryReservationService.reserve(new InventoryReserveRequest(101L, orderNo, SKU_ID, 15));
+            successes.incrementAndGet();
+        } catch (BusinessException exception) {
+            conflicts.incrementAndGet();
+        }
+    }
+
+    private void awaitStart(CountDownLatch start) throws InterruptedException {
+        start.countDown();
+        start.await();
     }
 
     private void assertStock(long available, long locked) {
