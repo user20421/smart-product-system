@@ -1,0 +1,171 @@
+# Smart Product System
+
+基于 Spring Cloud 与 Vue 的微服务商城项目，覆盖商品、库存、会员、购物车、订单、支付、履约售后和限时抢购完整流程。
+
+本项目面向本地开发、部署演练和技术展示。支付、退款和物流采用模拟实现，其他业务流程、数据存储及中间件调用均真实执行。
+
+## 功能概览
+
+- **商品中心**：分类、品牌、SPU/SKU、上下架、图片上传和商品搜索。
+- **库存中心**：库存预占、支付扣减、取消释放、售后回补和流水追踪。
+- **会员中心**：管理员登录、普通会员注册登录、会员资料和收货地址。
+- **交易流程**：购物车、下单、模拟支付、超时取消、自动发货、确认收货和售后退款。
+- **限时抢购**：每 30 分钟统一选择 3 个商品，全部 SKU 七折，所有用户看到相同活动。
+- **可靠性设计**：订单状态机、幂等请求、库存行锁与条件更新、MQ 与数据库兜底、Outbox 和缓存防护。
+
+## 技术栈
+
+- **后端**：Java 21、Spring Boot、Spring Cloud、Nacos、Spring Cloud Gateway、OpenFeign、MyBatis-Plus、Flyway。
+- **数据与中间件**：MySQL、Redis、RabbitMQ、Elasticsearch、MinIO。
+- **前端**：Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus。
+- **工程化**：Maven 多模块、Docker Compose、Playwright、k6。
+
+`common` 和各 `api` 模块是共享 JAR，随依赖它们的微服务一起构建，不单独运行。
+
+## 项目结构
+
+```text
+smart-product-system/
+├─ gateway/                    # 统一入口、鉴权、路由、跨域与限流
+├─ catalog-service/            # 商品、分类、品牌、搜索、图片和抢购活动
+├─ user-service/               # 管理员、会员、登录和收货地址
+├─ inventory-service/          # 库存预占、扣减、释放和回补
+├─ order-service/              # 购物车、订单、支付、履约和售后
+├─ catalog-api/                # 商品 Feign 契约
+├─ user-api/                   # 用户 Feign 契约
+├─ inventory-api/              # 库存 Feign 契约
+├─ smart-product-common/       # 通用技术能力与测试资源管理
+├─ deploy/                     # 中间件、Sentinel、镜像和压测配置
+├─ compose.yaml               # 开发基础设施
+├─ compose.deploy.yaml        # 本机应用容器部署
+├─ compose.search.yaml        # 可选 Elasticsearch 部署配置
+└─ NEXT_STEPS.md              # 详细运行与恢复指南
+```
+
+前端位于同级目录 `../smart-product-ui`，包含管理后台、商城、会员中心、购物车、结算和订单页面。
+
+## 快速启动
+
+### 环境准备
+
+- JDK 21，并配置 `JAVA_HOME`。
+- Node.js 24 和 npm。
+- Docker Desktop。
+- Python 3，仅运行压测脚本时需要。
+
+### 启动基础设施
+
+在后端项目目录执行：
+
+```powershell
+docker compose up -d
+```
+
+默认启动 MySQL、Redis、RabbitMQ、Nacos 和 MinIO。已有容器也可使用 `docker compose start` 启动。
+
+### 启动后端
+
+先构建可执行 JAR：
+
+```powershell
+./mvnw.cmd -DskipTests package
+```
+
+分别启动以下五个服务，可使用不同终端或 IntelliJ IDEA：
+
+```powershell
+java -jar user-service/target/user-service-0.0.1-SNAPSHOT.jar
+java -jar inventory-service/target/inventory-service-0.0.1-SNAPSHOT.jar
+java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar
+java -jar order-service/target/order-service-0.0.1-SNAPSHOT.jar
+java -jar gateway/target/gateway-0.0.1-SNAPSHOT.jar
+```
+
+### 启动前端
+
+```powershell
+cd ../smart-product-ui
+npm ci
+npm run dev
+```
+
+## 组件开关
+
+| 组件 | 当前默认方式 |
+| --- | --- |
+| MySQL、Redis、RabbitMQ、Nacos | 默认启动 |
+| MinIO | 默认启动，商品图片上传默认开启 |
+| Elasticsearch | 默认关闭，使用 MySQL 搜索，专项验证时开启 |
+| Sentinel | 默认关闭，限流或熔断验证时开启 Dashboard 和对应客户端 |
+| SkyWalking | 默认关闭，按需启用 |
+| Seata | 未采用，当前使用本地事务、幂等补偿和可靠消息 |
+
+开发和测试默认不启动五个微服务容器。只有实际部署或部署配置专项验证时，才使用完整的应用容器编排。
+
+## 演示入口与账号
+
+- 商城：`http://127.0.0.1:5173/storefront`
+- 管理后台：`http://127.0.0.1:5173/admin`
+- 会员注册：`http://127.0.0.1:5173/member/register`
+- Gateway：`http://127.0.0.1:8080`
+- MinIO 控制台：`http://127.0.0.1:9002`
+
+本地账号：
+
+- 管理员：`admin / Admin@123456`
+- 演示会员：`deploy_user / Deploy@123456`
+
+系统仅保留一个固定管理员和多个普通会员。管理员负责商品、库存、发货和售后审核，普通会员负责搜索、购买、收货和申请售后。
+
+## 验证与压测
+
+后端完整验证：
+
+```powershell
+./mvnw.cmd clean verify
+```
+
+前端验证：
+
+```powershell
+cd ../smart-product-ui
+npm run build
+npm run test:e2e
+```
+
+当前验证结果：
+
+- 后端 40 项测试通过，另有 4 项 ES 专项测试按需启用。
+- MinIO 2 项实际上传测试通过。
+- 前端 7 项浏览器测试通过。
+- 受控基准压测：787 笔支付订单，业务失败率 0%，平均约 54.86 个请求/秒。
+- Sentinel 压测：737 笔支付订单，业务失败率 0%，登录限流正常生效。
+- 压测中未出现丢弃迭代、越界用户或库存异常。
+
+压测脚本：
+
+```powershell
+python deploy/load/load_test.py smoke
+python deploy/load/load_test.py baseline
+python deploy/load/load_test.py sentinel
+python deploy/load/load_test.py cleanup
+```
+
+压测使用独立商品、库存和临时会员，结束后自动清理。Sentinel 压测前需要启动 Dashboard，并为 Gateway 和订单服务设置 `SENTINEL_ENABLED=true`。
+
+## 文档导航
+
+- [详细运行与恢复指南](NEXT_STEPS.md)
+- [开发基础设施配置](compose.yaml)
+- [本机应用容器部署配置](compose.deploy.yaml)
+- [Elasticsearch 可选部署配置](compose.search.yaml)
+- [压测执行与数据清理脚本](deploy/load/load_test.py)
+- [压测场景脚本](deploy/load/commerce.js)
+- [Sentinel 规则](deploy/sentinel/rules/)
+
+## 当前范围
+
+- 本机及单机部署条件下，假定微服务和基础设施启动后持续可用。
+- 支付、退款和物流为模拟实现，不连接第三方平台。
+- 抢购与常规压测用于验证功能、并发正确性和当前负载下的稳定性，不作为生产容量承诺。
+- 故障转移、多实例容灾和生产高可用不属于当前阶段范围。
