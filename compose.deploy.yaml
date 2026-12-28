@@ -162,7 +162,7 @@ services:
       <<: *backend-environment
       SERVER_PORT: "8088"
       NACOS_DISCOVERY_IP: ai-service
-      CLOSEAI_API_KEY: ${CLOSEAI_API_KEY:?CLOSEAI_API_KEY is required for ai-service}
+      ALIYUN_API_KEY: ${ALIYUN_API_KEY:?ALIYUN_API_KEY is required for ai-service}
     depends_on:
       nacos:
         condition: service_healthy
