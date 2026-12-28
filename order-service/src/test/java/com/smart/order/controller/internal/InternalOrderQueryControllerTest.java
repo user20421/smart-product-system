@@ -11,7 +11,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,15 +28,5 @@ class InternalOrderQueryControllerTest {
 
         assertSame(page, controller.recent(1001L, 5).data());
         verify(orderService).list(1001L, 1, 5, null);
-    }
-
-    @Test
-    void shouldQueryOnlyCurrentMemberOrderDetail() {
-        InternalOrderQueryController controller = new InternalOrderQueryController(orderService);
-        OrderResponse order = mock(OrderResponse.class);
-        when(orderService.detail(1001L, 123456L)).thenReturn(order);
-
-        assertSame(order, controller.detail(1001L, 123456L).data());
-        verify(orderService).detail(1001L, 123456L);
     }
 }

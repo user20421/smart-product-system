@@ -11,10 +11,6 @@ public record OrderDTO(
         Integer totalQuantity,
         BigDecimal totalAmount,
         LocalDateTime createdAt,
-        String carrier,
-        String trackingNo,
-        LocalDateTime shippedAt,
-        String afterSaleStatus,
         List<OrderItemDTO> items
 ) {
 }

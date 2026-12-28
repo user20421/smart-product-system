@@ -13,7 +13,6 @@ import com.smart.ai.order.OrderCartClient;
 import com.smart.ai.order.OrderQueryService;
 import com.smart.ai.order.dto.OrderDTO;
 import com.smart.ai.order.dto.OrderItemDTO;
-import com.smart.ai.tool.MemberProfileService;
 import com.smart.ai.tool.ProductQueryService;
 import com.smart.common.api.ApiResponse;
 import com.smart.common.api.PageResponse;
@@ -22,8 +21,6 @@ import com.smart.product.api.StorefrontProductClient;
 import com.smart.product.api.dto.ProductSearchDTO;
 import com.smart.product.api.dto.PromotionProductDTO;
 import com.smart.product.api.dto.PromotionWindowDTO;
-import com.smart.user.api.MemberProfileClient;
-import com.smart.user.api.dto.MemberProfileDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,8 +59,6 @@ class ChatServiceTest {
     @Mock
     private PromotionClient promotionClient;
     @Mock
-    private MemberProfileClient memberProfileClient;
-    @Mock
     private OrderClient orderClient;
     @Mock
     private OrderCartClient orderCartClient;
@@ -80,7 +75,6 @@ class ChatServiceTest {
                 new FastIntentService(),
                 new IntentClassificationService(ChatClient.builder(chatModel), memoryService, contextService),
                 new BusinessIntentService(
-                        new MemberProfileService(memberProfileClient),
                         new ProductQueryService(storefrontProductClient, promotionClient),
                         new OrderQueryService(orderClient),
                         new CartActionService(
@@ -93,19 +87,6 @@ class ChatServiceTest {
                 contextService,
                 pendingActionService
         );
-    }
-
-    @Test
-    void shouldAnswerCurrentUsernameWithoutModel() {
-        when(memberProfileClient.getProfile(1001L)).thenReturn(ApiResponse.success(
-                new MemberProfileDTO(1001L, "deploy_user", "13900000000", "演示用户", "ENABLED", 0)
-        ));
-
-        var response = chatService.chat(1001L, new ChatRequest(null, "我是谁？"));
-
-        assertEquals(ChatIntent.MEMBER_PROFILE, response.intent());
-        assertEquals("你是 deploy_user。", response.answer());
-        verify(chatModel, never()).call(any(Prompt.class));
     }
 
     @Test
@@ -230,21 +211,6 @@ class ChatServiceTest {
     }
 
     @Test
-    void shouldReturnOrderDetail() {
-        when(chatModel.call(any(Prompt.class))).thenReturn(modelResponse("""
-                {"count":1,"intent":"ORDER_QUERY_DETAIL","params":{"orderId":"123456"},"answer":null}
-                """));
-        when(orderClient.detail(1001L, 123456L)).thenReturn(ApiResponse.success(order(123456)));
-
-        var response = chatService.chat(1001L, new ChatRequest(null, "订单123456发货了吗"));
-
-        assertEquals(ChatIntent.ORDER_DETAIL, response.intent());
-        assertTrue(response.answer().contains("运单号"));
-        assertTrue(response.answer().contains("售后状态"));
-        assertEquals("/orders/123456", response.viewAllUrl());
-    }
-
-    @Test
     void shouldFallbackWhenNoProductMatches() {
         when(storefrontProductClient.search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(ApiResponse.success(new PageResponse<>(List.of(), 0, 1, 5, 0)));
@@ -320,8 +286,7 @@ class ChatServiceTest {
         return new OrderDTO(
                 id, "ORD" + id, "SHIPPED", 1, new BigDecimal("4999.00"),
                 LocalDateTime.of(2026, 12, 28, 1, 0),
-                "顺丰速运", "SF" + id, LocalDateTime.of(2026, 12, 28, 2, 0),
-                "NONE", List.of(new OrderItemDTO("华为 Mate 80 12GB+256GB", 1))
+                List.of(new OrderItemDTO("华为 Mate 80 12GB+256GB", 1))
         );
     }
 }

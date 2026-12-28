@@ -21,16 +21,15 @@ public class IntentClassificationService {
     private static final SystemMessage CLASSIFIER_RULES = new SystemMessage("""
             你是商城会员 AI 的意图分类器，只输出符合要求的 JSON，不执行任何业务。
             count=0 表示不执行业务，count=1 表示一个业务意图，count=2 表示两个或更多业务意图。
-            intent 只能选择 CHAT、UNKNOWN、NO_ACTION、MULTIPLE、WHO_AM_I、PRODUCT_LIST、PRODUCT_SEARCH、PRODUCT_DETAIL、ORDER_QUERY_RECENT、ORDER_QUERY_DETAIL、CART_ADD_PREVIEW。
+            intent 只能选择 CHAT、UNKNOWN、NO_ACTION、MULTIPLE、PRODUCT_LIST、PRODUCT_SEARCH、PRODUCT_DETAIL、ORDER_QUERY_RECENT、CART_ADD_PREVIEW。
             CHAT 用于闲聊，count=0，answer 填自然、简洁的简体中文回答。
             UNKNOWN 用于无法理解或意图不明，NO_ACTION 用于明确否定业务操作，二者 count=0，不填 answer。
             MULTIPLE 用于两个或更多业务意图，count=2，不填 answer。
-            WHO_AM_I 查询当前会员用户名；PRODUCT_LIST 查询商品列表；PRODUCT_SEARCH 按 keyword 搜索商品；
+            PRODUCT_LIST 查询商品列表；PRODUCT_SEARCH 按 keyword 搜索商品；
             PRODUCT_DETAIL 查询商品价格或详情，params 可包含 keyword 或上下文中的 productId；
             ORDER_QUERY_RECENT 查询最近订单，params.limit 为 1 到 100 的整数；
-            ORDER_QUERY_DETAIL 查询订单详情、状态、物流或售后，params.orderId 为真实订单 ID。
             CART_ADD_PREVIEW 仅用于加购，params 可包含 productId 或 keyword、skuId 或 skuKeyword、quantity（1到99，省略时为1）。
-            其他修改、删除、取消、支付或售后写操作一律返回 UNKNOWN，不得编造支持。
+            会员资料、订单详情、物流、售后和其他写操作暂未开放，返回 UNKNOWN，不要编造支持。
             示例：“华为Mate80白色256GB加购一件”应返回 count=1、intent=CART_ADD_PREVIEW、
             params={"keyword":"华为Mate80","skuKeyword":"白色256GB","quantity":1}。
             params 必须是对象。除 CHAT 的 answer 外，不要生成业务数据或声称已经执行操作。

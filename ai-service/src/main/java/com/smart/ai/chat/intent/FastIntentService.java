@@ -12,7 +12,6 @@ import java.util.regex.Pattern;
 @Service
 public class FastIntentService {
 
-    private static final Set<String> MEMBER_QUESTIONS = Set.of("我是谁", "我叫什么", "我的用户名", "我的账号", "你知道我是谁吗");
     private static final Set<String> ASSISTANT_QUESTIONS = Set.of("你是谁", "你叫什么", "你是做什么的", "你能做什么");
     private static final Set<String> PRODUCT_LIST_QUESTIONS = Set.of(
             "有什么商品", "商品列表", "推荐商品", "商品推荐", "最新商品", "看看商品", "有哪些商品"
@@ -31,9 +30,6 @@ public class FastIntentService {
 
     public Optional<IntentResponse> match(String text) {
         String normalized = text.replaceAll("[\\s？?。！!，,、]+", "");
-        if (MEMBER_QUESTIONS.contains(normalized)) {
-            return Optional.of(IntentResponse.of(1, IntentName.WHO_AM_I, Map.of()));
-        }
         if (ASSISTANT_QUESTIONS.contains(normalized)) {
             return Optional.of(new IntentResponse(0, IntentName.CHAT, Map.of(),
                     "我是 Smart Product 商城的智能助手，可以陪你闲聊，也能帮你查询商品和订单信息。"));

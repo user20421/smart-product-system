@@ -3,7 +3,6 @@ package com.smart.ai.chat.intent;
 import com.smart.ai.chat.action.CartActionService;
 import com.smart.ai.chat.model.ChatIntent;
 import com.smart.ai.order.OrderQueryService;
-import com.smart.ai.tool.MemberProfileService;
 import com.smart.ai.tool.ProductQueryService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -16,18 +15,15 @@ import java.util.Set;
 @Service
 public class BusinessIntentService {
 
-    private final MemberProfileService memberProfileService;
     private final ProductQueryService productQueryService;
     private final OrderQueryService orderQueryService;
     private final CartActionService cartActionService;
 
     public BusinessIntentService(
-            MemberProfileService memberProfileService,
             ProductQueryService productQueryService,
             OrderQueryService orderQueryService,
             CartActionService cartActionService
     ) {
-        this.memberProfileService = memberProfileService;
         this.productQueryService = productQueryService;
         this.orderQueryService = orderQueryService;
         this.cartActionService = cartActionService;
@@ -38,20 +34,13 @@ public class BusinessIntentService {
             throw new IllegalArgumentException("只允许单一业务意图");
         }
         return switch (response.intent()) {
-            case WHO_AM_I -> profile(memberId, response.params());
             case PRODUCT_LIST -> productList(response.params());
             case PRODUCT_SEARCH -> productSearch(response.params());
             case PRODUCT_DETAIL -> productDetail(response.params());
             case ORDER_QUERY_RECENT -> recentOrders(memberId, response.params());
-            case ORDER_QUERY_DETAIL -> orderDetail(memberId, response.params());
             case CART_ADD_PREVIEW -> cartActionService.prepare(memberId, conversationId, response.params());
             default -> throw new IllegalArgumentException("不支持的业务意图");
         };
-    }
-
-    private BusinessResult profile(Long memberId, Map<String, Object> params) {
-        requireOnly(params, Set.of());
-        return BusinessResult.of(ChatIntent.MEMBER_PROFILE, "你是 " + memberProfileService.getUsername(memberId) + "。");
     }
 
     private BusinessResult productList(Map<String, Object> params) {
@@ -108,28 +97,6 @@ public class BusinessIntentService {
                 result.truncated(),
                 "/orders"
         );
-    }
-
-    private BusinessResult orderDetail(Long memberId, Map<String, Object> params) {
-        requireOnly(params, Set.of("orderId"));
-        Long orderId = requiredLong(params, "orderId");
-        return orderQueryService.detail(memberId, orderId)
-                .map(result -> new BusinessResult(
-                        ChatIntent.ORDER_DETAIL,
-                        result.answer(),
-                        List.of(),
-                        List.of(result.order()),
-                        false,
-                        result.viewAllUrl()
-                ))
-                .orElseGet(() -> new BusinessResult(
-                        ChatIntent.FALLBACK,
-                        "没有找到该订单，请检查订单号，或先到“我的订单”页面选择订单。",
-                        List.of(),
-                        List.of(),
-                        false,
-                        "/orders"
-                ));
     }
 
     private String requiredKeyword(Map<String, Object> params) {

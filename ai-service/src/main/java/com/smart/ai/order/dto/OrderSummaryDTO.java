@@ -11,10 +11,6 @@ public record OrderSummaryDTO(
         Integer totalQuantity,
         BigDecimal totalAmount,
         LocalDateTime createdAt,
-        String carrier,
-        String trackingNo,
-        LocalDateTime shippedAt,
-        String afterSaleStatus,
         String itemSummary
 ) {
     public static OrderSummaryDTO from(OrderDTO order) {
@@ -28,8 +24,8 @@ public record OrderSummaryDTO(
             summary += " 等" + items.size() + "项商品";
         }
         return new OrderSummaryDTO(
-                order.id(), order.orderNo(), order.status(), order.totalQuantity(), order.totalAmount(),
-                order.createdAt(), order.carrier(), order.trackingNo(), order.shippedAt(), order.afterSaleStatus(), summary
+                order.id(), order.orderNo(), order.status(), order.totalQuantity(),
+                order.totalAmount(), order.createdAt(), summary
         );
     }
 }

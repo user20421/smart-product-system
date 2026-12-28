@@ -31,9 +31,4 @@ public class InternalOrderQueryController {
     ) {
         return ApiResponse.success(orderService.list(memberId, 1, limit, null));
     }
-
-    @GetMapping("/members/{memberId}/{orderId}")
-    public ApiResponse<OrderResponse> detail(@PathVariable Long memberId, @PathVariable Long orderId) {
-        return ApiResponse.success(orderService.detail(memberId, orderId));
-    }
 }

@@ -49,7 +49,7 @@ public class ConversationContextService {
                         products.stream().limit(MAX_REFERENCES).map(product -> new EntityRef(product.id(), product.name())).toList(),
                         current.recentOrders()
                 );
-                case ORDER_SEARCH, ORDER_DETAIL -> new ContextView(
+                case ORDER_SEARCH -> new ContextView(
                         current.recentProducts(),
                         orders.stream().limit(MAX_REFERENCES).map(order -> new EntityRef(order.id(), order.orderNo())).toList()
                 );

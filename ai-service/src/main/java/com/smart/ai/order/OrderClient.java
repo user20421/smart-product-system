@@ -13,7 +13,4 @@ public interface OrderClient {
 
     @GetMapping("/members/{memberId}/recent")
     ApiResponse<PageResponse<OrderDTO>> recent(@PathVariable Long memberId, @RequestParam int limit);
-
-    @GetMapping("/members/{memberId}/{orderId}")
-    ApiResponse<OrderDTO> detail(@PathVariable Long memberId, @PathVariable Long orderId);
 }
