@@ -155,7 +155,7 @@ python deploy/load/load_test.py cleanup
 
 ## 文档导航
 
-- [详细运行与恢复指南](NEXT_STEPS.md)
+- [详细运行、工程原则与恢复指南](NEXT_STEPS.md)
 - [开发基础设施配置](compose.yaml)
 - [本机应用容器部署配置](compose.deploy.yaml)
 - [Elasticsearch 可选部署配置](compose.search.yaml)
