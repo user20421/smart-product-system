@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
 import com.smart.common.exception.BusinessException;
 import com.smart.inventory.api.InventoryClient;
 import com.smart.inventory.api.dto.InventoryRestockRequest;
@@ -251,6 +252,7 @@ public class AfterSaleService {
             AfterSaleStatus status,
             String orderNo
     ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         String normalizedOrderNo = orderNo == null ? null : orderNo.trim();
         Page<AfterSaleEntity> page = afterSaleMapper.selectPage(
                 new Page<>(pageNum, pageSize),

@@ -1,6 +1,7 @@
 package com.smart.search;
 
 import com.smart.catalog.CatalogServiceApplication;
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.api.PageResponse;
 import com.smart.common.exception.BusinessException;
 import com.smart.common.test.MySqlTestSupport;
@@ -31,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -101,6 +103,37 @@ class MySqlProductSearchIntegrationTest extends MySqlTestSupport {
         ));
     }
 
+    @Test
+    void shouldTraverseCursorWithoutDuplicatesAndRejectInvalidRequests() {
+        ProductResponse first = createOnShelfProduct();
+        ProductResponse second = createOnShelfProduct(
+                categoryMapper.selectById(first.categoryId()), brandMapper.selectById(first.brandId()),
+                "MySQL 搜索手机二", "SKU-MYSQL-SEARCH-2", "c"
+        );
+        ProductResponse third = createOnShelfProduct(
+                categoryMapper.selectById(first.categoryId()), brandMapper.selectById(first.brandId()),
+                "MySQL 搜索手机三", "SKU-MYSQL-SEARCH-3", "d"
+        );
+
+        CursorPageResponse<ProductSearchResponse> firstPage = productSearchService.searchAfter(
+                2, null, "MySQL 搜索", null, null, null, null, null, null
+        );
+        CursorPageResponse<ProductSearchResponse> secondPage = productSearchService.searchAfter(
+                2, firstPage.nextCursor(), "MySQL 搜索", null, null, null, null, null, null
+        );
+
+        assertEquals(List.of(third.id(), second.id()), firstPage.records().stream().map(ProductSearchResponse::id).toList());
+        assertEquals(List.of(first.id()), secondPage.records().stream().map(ProductSearchResponse::id).toList());
+        assertFalse(secondPage.hasMore());
+        assertEquals(null, secondPage.nextCursor());
+        assertThrows(BusinessException.class, () -> productSearchService.searchAfter(
+                2, firstPage.nextCursor(), "其他条件", null, null, null, null, null, null
+        ));
+        assertThrows(BusinessException.class, () -> productSearchService.search(
+                1001, 10, null, null, null, null, null, null, null
+        ));
+    }
+
     private ProductResponse createOnShelfProduct() {
         CategoryEntity category = new CategoryEntity();
         category.setParentId(2L);
@@ -125,15 +158,25 @@ class MySqlProductSearchIntegrationTest extends MySqlTestSupport {
         brand.setDeleted(0);
         brandMapper.insert(brand);
 
+        return createOnShelfProduct(category, brand, "MySQL 搜索手机", "SKU-MYSQL-SEARCH", "b");
+    }
+
+    private ProductResponse createOnShelfProduct(
+            CategoryEntity category,
+            BrandEntity brand,
+            String name,
+            String skuNo,
+            String fingerprint
+    ) {
         ProductResponse product = productService.create(new ProductCreateRequest(
-                category.getId(), brand.getId(), "MySQL 搜索手机", "本地搜索兜底",
+                category.getId(), brand.getId(), name, "本地搜索兜底",
                 "https://example.com/mysql-search.png", null
         ));
         ProductSkuEntity sku = new ProductSkuEntity();
         sku.setSpuId(product.id());
-        sku.setSkuNo("SKU-MYSQL-SEARCH");
-        sku.setSkuName("MySQL 搜索手机 白色");
-        sku.setSpecFingerprint("b".repeat(64));
+        sku.setSkuNo(skuNo);
+        sku.setSkuName(name + " 白色");
+        sku.setSpecFingerprint(fingerprint.repeat(64));
         sku.setPrice(new BigDecimal("4999.00"));
         sku.setStatus(SkuStatus.ENABLED);
         sku.setVersion(0);

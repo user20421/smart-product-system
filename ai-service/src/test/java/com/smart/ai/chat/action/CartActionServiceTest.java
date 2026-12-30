@@ -3,6 +3,8 @@ package com.smart.ai.chat.action;
 import com.smart.ai.chat.intent.BusinessResult;
 import com.smart.ai.chat.model.ChatIntent;
 import com.smart.ai.chat.service.ChatMemoryService;
+import com.smart.ai.chat.service.TestRedisFactory;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.ai.order.OrderCartClient;
 import com.smart.ai.order.dto.CartAddResultDTO;
 import com.smart.ai.order.dto.CartDTO;
@@ -60,14 +62,14 @@ class CartActionServiceTest {
 
     @BeforeEach
     void setUp() {
-        pendingActionService = new PendingActionService();
+        pendingActionService = new PendingActionService(new InMemoryPendingActionStore());
         cartActionService = new CartActionService(
                 new ProductQueryService(storefrontProductClient, promotionClient),
                 storefrontProductClient,
                 promotionClient,
                 orderCartClient,
                 pendingActionService,
-                new ChatMemoryService()
+                new ChatMemoryService(TestRedisFactory.create(), new ObjectMapper(), "test:", java.time.Duration.ofMinutes(30))
         );
     }
 

@@ -6,7 +6,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
+import com.smart.common.api.SortCursor;
 import com.smart.common.exception.BusinessException;
 import com.smart.order.controller.request.CreateOrderRequest;
 import com.smart.order.controller.response.OrderItemResponse;
@@ -41,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -161,6 +165,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public PageResponse<OrderResponse> list(Long memberId, long pageNum, long pageSize, OrderStatus status) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
         Page<OrderEntity> page = orderMapper.selectPage(
                 new Page<>(pageNum, pageSize),
                 Wrappers.lambdaQuery(OrderEntity.class)
@@ -169,19 +174,63 @@ public class OrderService {
                         .orderByDesc(OrderEntity::getCreatedAt)
                         .orderByDesc(OrderEntity::getId)
         );
-        List<OrderEntity> orders = page.getRecords();
+        return new PageResponse<>(
+                toResponses(page.getRecords()), page.getTotal(), page.getCurrent(), page.getSize(), page.getPages()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public CursorPageResponse<OrderResponse> listAfter(
+            Long memberId,
+            long pageSize,
+            OrderStatus status,
+            String encodedCursor
+    ) {
+        PageWindow.validate(1, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
+        String context = SortCursor.context(String.valueOf(memberId), String.valueOf(status));
+        SortCursor cursor = SortCursor.decode(encodedCursor, context);
+        LocalDateTime cursorTime = null;
+        if (cursor != null) {
+            try {
+                cursorTime = LocalDateTime.parse(cursor.sortValue());
+            } catch (DateTimeParseException exception) {
+                throw SortCursor.invalid();
+            }
+        }
+        LocalDateTime finalCursorTime = cursorTime;
+        List<OrderEntity> orders = orderMapper.selectList(
+                Wrappers.lambdaQuery(OrderEntity.class)
+                        .eq(OrderEntity::getMemberId, memberId)
+                        .eq(status != null, OrderEntity::getStatus, status)
+                        .and(cursor != null, wrapper -> wrapper
+                                .lt(OrderEntity::getCreatedAt, finalCursorTime)
+                                .or(or -> or
+                                        .eq(OrderEntity::getCreatedAt, finalCursorTime)
+                                        .lt(OrderEntity::getId, cursor.id())))
+                        .orderByDesc(OrderEntity::getCreatedAt)
+                        .orderByDesc(OrderEntity::getId)
+                        .last("LIMIT " + (pageSize + 1))
+        );
+        boolean hasMore = orders.size() > pageSize;
+        List<OrderEntity> pageOrders = hasMore ? orders.subList(0, (int) pageSize) : orders;
+        String nextCursor = hasMore && !pageOrders.isEmpty()
+                ? new SortCursor(context, pageOrders.getLast().getCreatedAt().toString(), pageOrders.getLast().getId()).encode()
+                : null;
+        return new CursorPageResponse<>(toResponses(pageOrders), nextCursor, hasMore);
+    }
+
+    private List<OrderResponse> toResponses(List<OrderEntity> orders) {
         Map<Long, List<OrderItemEntity>> itemsByOrder = orders.isEmpty()
                 ? Map.of()
                 : orderItemMapper.selectList(
-                                Wrappers.lambdaQuery(OrderItemEntity.class)
-                                        .in(OrderItemEntity::getOrderId, orders.stream().map(OrderEntity::getId).toList())
-                                        .orderByAsc(OrderItemEntity::getId)
-                        ).stream()
+                        Wrappers.lambdaQuery(OrderItemEntity.class)
+                                .in(OrderItemEntity::getOrderId, orders.stream().map(OrderEntity::getId).toList())
+                                .orderByAsc(OrderItemEntity::getId)
+                ).stream()
                         .collect(Collectors.groupingBy(OrderItemEntity::getOrderId));
-        List<OrderResponse> records = orders.stream()
+        return orders.stream()
                 .map(order -> toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
                 .toList();
-        return new PageResponse<>(records, page.getTotal(), page.getCurrent(), page.getSize(), page.getPages());
     }
 
     @Transactional(readOnly = true)
@@ -220,6 +269,7 @@ public class OrderService {
             OrderStatus status,
             String orderNo
     ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         String normalizedOrderNo = orderNo == null ? null : orderNo.trim();
         Page<OrderEntity> page = orderMapper.selectPage(
                 new Page<>(pageNum, pageSize),
@@ -229,18 +279,9 @@ public class OrderService {
                         .orderByDesc(OrderEntity::getCreatedAt)
                         .orderByDesc(OrderEntity::getId)
         );
-        List<OrderEntity> orders = page.getRecords();
-        Map<Long, List<OrderItemEntity>> itemsByOrder = orders.isEmpty()
-                ? Map.of()
-                : orderItemMapper.selectList(
-                                Wrappers.lambdaQuery(OrderItemEntity.class)
-                                        .in(OrderItemEntity::getOrderId, orders.stream().map(OrderEntity::getId).toList())
-                                        .orderByAsc(OrderItemEntity::getId)
-                        ).stream().collect(Collectors.groupingBy(OrderItemEntity::getOrderId));
-        List<OrderResponse> records = orders.stream()
-                .map(order -> toResponse(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
-                .toList();
-        return new PageResponse<>(records, page.getTotal(), page.getCurrent(), page.getSize(), page.getPages());
+        return new PageResponse<>(
+                toResponses(page.getRecords()), page.getTotal(), page.getCurrent(), page.getSize(), page.getPages()
+        );
     }
 
     private OrderEntity newOrder(

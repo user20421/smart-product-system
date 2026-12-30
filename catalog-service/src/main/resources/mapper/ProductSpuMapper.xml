@@ -65,9 +65,30 @@
         FROM product_spu spu
         <where>
             <include refid="storefrontFilters"/>
+            <if test="query.cursorUpdatedAt != null">
+                AND (
+                    spu.updated_at &lt; #{query.cursorUpdatedAt}
+                    OR (spu.updated_at = #{query.cursorUpdatedAt} AND spu.id &lt; #{query.cursorId})
+                )
+            </if>
         </where>
         ORDER BY spu.updated_at DESC, spu.id DESC
         LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <select id="selectPromotionCandidates" resultType="com.smart.product.infrastructure.po.ProductSpuEntity">
+        SELECT spu.*
+        FROM product_spu spu
+        WHERE spu.status = 'ON_SHELF'
+          AND spu.deleted = 0
+          AND EXISTS (
+              SELECT 1 FROM product_sku enabled_sku
+              WHERE enabled_sku.spu_id = spu.id
+                AND enabled_sku.status = 'ENABLED'
+                AND enabled_sku.deleted = 0
+          )
+        ORDER BY SHA2(CONCAT(#{startAt}, ':', #{seed}, ':', spu.id), 256), spu.id
+        LIMIT #{limit}
     </select>
 
     <select id="countStorefront" resultType="long">

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
 import com.smart.common.exception.BusinessException;
 import com.smart.inventory.controller.admin.request.StockAdjustRequest;
 import com.smart.inventory.controller.admin.response.InventoryFlowResponse;
@@ -24,8 +25,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-
-import java.util.List;
 
 @Service
 public class InventoryStockService {
@@ -48,16 +47,28 @@ public class InventoryStockService {
     }
 
     @Transactional(readOnly = true)
-    public List<InventoryStockResponse> getStocks(Long warehouseId, Long skuId) {
-        return inventoryStockMapper.selectList(
-                        Wrappers.lambdaQuery(InventoryStockEntity.class)
-                                .eq(warehouseId != null, InventoryStockEntity::getWarehouseId, warehouseId)
-                                .eq(skuId != null, InventoryStockEntity::getSkuId, skuId)
-                                .orderByAsc(InventoryStockEntity::getWarehouseId)
-                                .orderByAsc(InventoryStockEntity::getSkuId)
-                ).stream()
-                .map(InventoryStockResponse::fromEntity)
-                .toList();
+    public PageResponse<InventoryStockResponse> getStocks(
+            long pageNum,
+            long pageSize,
+            Long warehouseId,
+            Long skuId
+    ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
+        Page<InventoryStockEntity> page = inventoryStockMapper.selectPage(
+                new Page<>(pageNum, pageSize),
+                Wrappers.lambdaQuery(InventoryStockEntity.class)
+                        .eq(warehouseId != null, InventoryStockEntity::getWarehouseId, warehouseId)
+                        .eq(skuId != null, InventoryStockEntity::getSkuId, skuId)
+                        .orderByAsc(InventoryStockEntity::getWarehouseId)
+                        .orderByAsc(InventoryStockEntity::getSkuId)
+        );
+        return new PageResponse<>(
+                page.getRecords().stream().map(InventoryStockResponse::fromEntity).toList(),
+                page.getTotal(),
+                page.getCurrent(),
+                page.getSize(),
+                page.getPages()
+        );
     }
 
     @Transactional(readOnly = true)
@@ -67,6 +78,7 @@ public class InventoryStockService {
             Long warehouseId,
             Long skuId
     ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         LambdaQueryWrapper<InventoryFlowEntity> query = Wrappers.lambdaQuery(InventoryFlowEntity.class)
                 .eq(warehouseId != null, InventoryFlowEntity::getWarehouseId, warehouseId)
                 .eq(skuId != null, InventoryFlowEntity::getSkuId, skuId)

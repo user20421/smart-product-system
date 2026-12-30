@@ -15,13 +15,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,10 +68,8 @@ public class PromotionService {
     }
 
     private PromotionWindowResponse buildWindow(LocalDateTime startAt) {
-        List<ProductSpuEntity> entities = productSpuMapper.selectList(
-                com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaQuery(ProductSpuEntity.class)
-                        .eq(ProductSpuEntity::getStatus, com.smart.product.domain.enums.ProductStatus.ON_SHELF)
-                        .orderByDesc(ProductSpuEntity::getUpdatedAt)
+        List<ProductSpuEntity> entities = productSpuMapper.selectPromotionCandidates(
+                startAt.toString(), selectionSeed, 3
         );
         List<ProductEventMessage.ProductPayload> candidates = productPayloadFactory.getProducts(entities);
         Set<Long> skuIds = candidates.stream()
@@ -92,7 +85,6 @@ public class PromotionService {
         List<PromotionProductResponse> products = candidates.stream()
                 .map(product -> toPromotionProduct(product, availability))
                 .filter(product -> !product.skus().isEmpty())
-                .sorted(Comparator.comparing(product -> stableHash(startAt, product.id())))
                 .limit(3)
                 .toList();
         return new PromotionWindowResponse(startAt, startAt.plusMinutes(30), products);
@@ -160,13 +152,4 @@ public class PromotionService {
         return now.withMinute(now.getMinute() < 30 ? 0 : 30).withSecond(0).withNano(0);
     }
 
-    private String stableHash(LocalDateTime startAt, Long productId) {
-        try {
-            String value = startAt + ":" + selectionSeed + ":" + productId;
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8))) + ":" + productId;
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("无法生成活动商品顺序", exception);
-        }
-    }
 }

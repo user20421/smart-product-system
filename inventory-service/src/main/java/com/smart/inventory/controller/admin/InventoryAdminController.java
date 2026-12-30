@@ -20,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @Validated
 @RestController
 @RequestMapping("/api/admin/inventory")
@@ -34,11 +32,14 @@ public class InventoryAdminController {
     }
 
     @GetMapping("/stocks")
-    public ApiResponse<List<InventoryStockResponse>> getStocks(
+    public ApiResponse<PageResponse<InventoryStockResponse>> getStocks(
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于或等于1") long pageNum,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数必须大于或等于1")
+            @Max(value = 100, message = "每页条数不能超过100") long pageSize,
             @RequestParam(required = false) @Positive(message = "仓库ID必须大于0") Long warehouseId,
             @RequestParam(required = false) @Positive(message = "SKU ID必须大于0") Long skuId
     ) {
-        return ApiResponse.success(inventoryStockService.getStocks(warehouseId, skuId));
+        return ApiResponse.success(inventoryStockService.getStocks(pageNum, pageSize, warehouseId, skuId));
     }
 
     @GetMapping("/flows")

@@ -12,4 +12,10 @@ public interface ProductSpuMapper extends BaseMapper<ProductSpuEntity> {
     List<ProductSpuEntity> selectStorefrontPage(@Param("query") StorefrontProductQuery query);
 
     long countStorefront(@Param("query") StorefrontProductQuery query);
+
+    List<ProductSpuEntity> selectPromotionCandidates(
+            @Param("startAt") String startAt,
+            @Param("seed") String seed,
+            @Param("limit") int limit
+    );
 }

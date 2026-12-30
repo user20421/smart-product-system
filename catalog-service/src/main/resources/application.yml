@@ -22,6 +22,22 @@ spring:
         server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}
         group: ${NACOS_CONFIG_GROUP:DEFAULT_GROUP}
+    sentinel:
+      enabled: ${SENTINEL_ENABLED:false}
+      eager: true
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD:127.0.0.1:8858}
+        port: ${SENTINEL_TRANSPORT_PORT:8721}
+        client-ip: ${SENTINEL_CLIENT_IP:127.0.0.1}
+      datasource:
+        flow:
+          nacos:
+            server-addr: ${NACOS_SERVER_ADDR:localhost:8848}
+            namespace: ${NACOS_NAMESPACE:}
+            group-id: SENTINEL_GROUP
+            data-id: catalog-service-sentinel-flow.json
+            data-type: json
+            rule-type: flow
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:smart_product_catalog}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -96,6 +112,9 @@ mybatis-plus:
       logic-delete-field: deleted
       logic-delete-value: 1
       logic-not-delete-value: 0
+
+catalog:
+  public-cache-prefix: ${CATALOG_PUBLIC_CACHE_PREFIX:catalog:public:}
 
 search:
   backend: ${SEARCH_BACKEND:mysql}

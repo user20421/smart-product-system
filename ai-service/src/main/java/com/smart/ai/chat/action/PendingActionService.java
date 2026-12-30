@@ -4,65 +4,79 @@ import com.smart.common.exception.BusinessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class PendingActionService {
 
-    private static final int MAX_ACTIONS = 100;
+    private static final Duration EXECUTING_TTL = Duration.ofMinutes(5);
+    private static final Duration TERMINAL_TTL = Duration.ofHours(1);
 
-    private final Map<String, PendingCartAction> actions = Collections.synchronizedMap(
-            new LinkedHashMap<String, PendingCartAction>(16, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, PendingCartAction> eldest) {
-                    return size() > MAX_ACTIONS;
-                }
-            }
-    );
+    private final PendingActionStore store;
+
+    public PendingActionService(PendingActionStore store) {
+        this.store = store;
+    }
 
     public void put(PendingCartAction action) {
-        synchronized (actions) {
-            actions.values().stream()
-                    .filter(existing -> existing.memberId.equals(action.memberId)
-                            && existing.conversationId.equals(action.conversationId)
-                            && existing.status == ActionStatus.PENDING)
-                    .forEach(existing -> {
-                        existing.status = ActionStatus.CANCELLED;
-                        existing.resultMessage = "已由新的操作预览替代。";
-                    });
-            actions.put(action.actionId, action);
-        }
+        store.put(action);
     }
 
     public PendingCartAction get(Long memberId, String conversationId, String actionId) {
-        PendingCartAction action = actions.get(actionId);
+        PendingCartAction action = store.find(actionId);
         if (action == null || !action.memberId.equals(memberId) || !action.conversationId.equals(conversationId)) {
             throw new BusinessException("ACTION_NOT_FOUND", "操作不存在或已失效", HttpStatus.NOT_FOUND);
         }
         if (action.status == ActionStatus.PENDING && Instant.now().isAfter(action.expiresAt)) {
-            synchronized (action) {
-                if (action.status == ActionStatus.PENDING) {
-                    action.status = ActionStatus.EXPIRED;
-                    action.resultMessage = "操作预览已过期，请重新生成。";
-                }
-            }
+            store.transition(
+                    memberId, conversationId, actionId, ActionStatus.PENDING, ActionStatus.EXPIRED,
+                    "操作预览已过期，请重新生成。", null, TERMINAL_TTL
+            );
+            return get(memberId, conversationId, actionId);
         }
         return action;
     }
 
-    public void cancelForConversation(Long memberId, String conversationId) {
-        synchronized (actions) {
-            actions.values().stream()
-                    .filter(action -> action.memberId.equals(memberId)
-                            && action.conversationId.equals(conversationId)
-                            && action.status == ActionStatus.PENDING)
-                    .forEach(action -> {
-                        action.status = ActionStatus.CANCELLED;
-                        action.resultMessage = "退出登录，操作已取消。";
-                    });
+    public Optional<PendingCartAction> start(Long memberId, String conversationId, String actionId) {
+        PendingCartAction action = get(memberId, conversationId, actionId);
+        if (action.status != ActionStatus.PENDING) {
+            return Optional.empty();
         }
+        boolean started = store.transition(
+                memberId, conversationId, actionId, ActionStatus.PENDING, ActionStatus.EXECUTING,
+                "正在执行加购，请稍候。", null, EXECUTING_TTL
+        );
+        return started ? Optional.of(get(memberId, conversationId, actionId)) : Optional.empty();
+    }
+
+    public PendingCartAction finish(
+            PendingCartAction action,
+            ActionStatus status,
+            String message,
+            Boolean added
+    ) {
+        store.transition(
+                action.memberId, action.conversationId, action.actionId, ActionStatus.EXECUTING,
+                status, message, added, TERMINAL_TTL
+        );
+        return get(action.memberId, action.conversationId, action.actionId);
+    }
+
+    public Optional<PendingCartAction> cancel(Long memberId, String conversationId, String actionId) {
+        PendingCartAction action = get(memberId, conversationId, actionId);
+        if (action.status != ActionStatus.PENDING) {
+            return Optional.empty();
+        }
+        boolean cancelled = store.transition(
+                memberId, conversationId, actionId, ActionStatus.PENDING, ActionStatus.CANCELLED,
+                "操作已取消，未执行任何修改。", null, TERMINAL_TTL
+        );
+        return cancelled ? Optional.of(get(memberId, conversationId, actionId)) : Optional.empty();
+    }
+
+    public void cancelForConversation(Long memberId, String conversationId) {
+        store.cancelForConversation(memberId, conversationId);
     }
 }

@@ -12,3 +12,8 @@ spring:
         ip: ${NACOS_DISCOVERY_IP}
       config:
         server-addr: ${NACOS_SERVER_ADDR}
+        fail-fast: true
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      password: ${REDIS_PASSWORD}

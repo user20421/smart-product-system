@@ -1,6 +1,9 @@
 package com.smart.search.service;
 
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
+import com.smart.common.api.SortCursor;
 import com.smart.common.exception.BusinessException;
 import com.smart.search.controller.response.ProductSearchResponse;
 import com.smart.search.infrastructure.elasticsearch.ProductSearchDocument;
@@ -21,6 +24,7 @@ import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.SearchHit;
 import org.springframework.data.elasticsearch.core.SearchHits;
 import org.springframework.data.elasticsearch.client.elc.NativeQuery;
+import org.springframework.data.elasticsearch.client.elc.NativeQueryBuilder;
 import org.springframework.http.HttpStatus;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -58,12 +62,81 @@ public class ElasticsearchProductSearchService implements ProductSearchService {
             String specName,
             String specValue
     ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
+        NativeQuery query = buildQuery(keyword, categoryId, brandId, minPrice, maxPrice, specName, specValue)
+                .withPageable(PageRequest.of((int) pageNum - 1, (int) pageSize))
+                .build();
+        SearchHits<ProductSearchDocument> hits = elasticsearchOperations.search(query, ProductSearchDocument.class);
+        List<ProductSearchResponse> records = hits.getSearchHits().stream()
+                .map(SearchHit::getContent)
+                .map(ProductSearchResponse::fromDocument)
+                .toList();
+        long total = hits.getTotalHits();
+        long pages = (total + pageSize - 1) / pageSize;
+        return new PageResponse<>(records, total, pageNum, pageSize, pages);
+    }
+
+    public CursorPageResponse<ProductSearchResponse> searchAfter(
+            long pageSize,
+            String encodedCursor,
+            String keyword,
+            Long categoryId,
+            Long brandId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String specName,
+            String specValue
+    ) {
+        PageWindow.validate(1, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
+        String context = ProductSearchCursor.context(
+                normalize(keyword), categoryId, brandId, minPrice, maxPrice, normalize(specName), normalize(specValue)
+        );
+        SortCursor cursor = ProductSearchCursor.decode(encodedCursor, context);
+        NativeQueryBuilder builder = buildQuery(keyword, categoryId, brandId, minPrice, maxPrice, specName, specValue)
+                .withPageable(PageRequest.of(0, (int) pageSize + 1));
+        if (cursor != null) {
+            try {
+                builder.withSearchAfter(List.of(Long.valueOf(cursor.sortValue()), cursor.id()));
+            } catch (NumberFormatException exception) {
+                throw SortCursor.invalid();
+            }
+        }
+        SearchHits<ProductSearchDocument> hits = elasticsearchOperations.search(builder.build(), ProductSearchDocument.class);
+        List<SearchHit<ProductSearchDocument>> searchHits = hits.getSearchHits();
+        boolean hasMore = searchHits.size() > pageSize;
+        List<SearchHit<ProductSearchDocument>> pageHits = hasMore ? searchHits.subList(0, (int) pageSize) : searchHits;
+        List<ProductSearchResponse> records = pageHits.stream()
+                .map(SearchHit::getContent)
+                .map(ProductSearchResponse::fromDocument)
+                .toList();
+        String nextCursor = null;
+        if (hasMore && !pageHits.isEmpty()) {
+            SearchHit<ProductSearchDocument> lastHit = pageHits.getLast();
+            nextCursor = new SortCursor(
+                    context,
+                    String.valueOf(lastHit.getSortValues().getFirst()),
+                    lastHit.getContent().getId()
+            ).encode();
+        }
+        return new CursorPageResponse<>(records, nextCursor, hasMore);
+    }
+
+    private NativeQueryBuilder buildQuery(
+            String keyword,
+            Long categoryId,
+            Long brandId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String specName,
+            String specValue
+    ) {
         if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
             throw new BusinessException("SEARCH_PRICE_INVALID", "最低价格不能高于最高价格", HttpStatus.BAD_REQUEST);
         }
-        boolean hasSpecName = StringUtils.hasText(specName);
-        boolean hasSpecValue = StringUtils.hasText(specValue);
-        if (hasSpecName != hasSpecValue) {
+        String normalizedKeyword = normalize(keyword);
+        String normalizedSpecName = normalize(specName);
+        String normalizedSpecValue = normalize(specValue);
+        if ((normalizedSpecName != null) != (normalizedSpecValue != null)) {
             throw new BusinessException(
                     "SEARCH_SPEC_INVALID",
                     "规格名称和规格值必须同时提供",
@@ -74,9 +147,9 @@ public class ElasticsearchProductSearchService implements ProductSearchService {
         List<Query> mustQueries = new java.util.ArrayList<>();
         List<Query> filterQueries = new java.util.ArrayList<>();
         mustQueries.add(QueryBuilders.term(query -> query.field("status").value("ON_SHELF")));
-        if (StringUtils.hasText(keyword)) {
+        if (normalizedKeyword != null) {
             mustQueries.add(QueryBuilders.multiMatch(query -> query
-                    .query(keyword.trim())
+                    .query(normalizedKeyword)
                     .fields("name", "subTitle", "spuNo")));
         }
         if (categoryId != null) {
@@ -101,31 +174,25 @@ public class ElasticsearchProductSearchService implements ProductSearchService {
                     .query(priceRange)
                     .scoreMode(ChildScoreMode.Avg)));
         }
-        if (hasSpecName) {
+        if (normalizedSpecName != null) {
             Query specQuery = QueryBuilders.bool(builder -> builder
                     .must(QueryBuilders.term(query -> query
-                            .field("skus.specs.name").value(specName.trim())))
+                            .field("skus.specs.name").value(normalizedSpecName)))
                     .must(QueryBuilders.term(query -> query
-                            .field("skus.specs.value").value(specValue.trim()))));
+                            .field("skus.specs.value").value(normalizedSpecValue))));
             mustQueries.add(QueryBuilders.nested(query -> query
                     .path("skus.specs")
                     .query(specQuery)
                     .scoreMode(ChildScoreMode.Avg)));
         }
 
-        NativeQuery query = NativeQuery.builder()
+        return NativeQuery.builder()
                 .withQuery(QueryBuilders.bool(builder -> builder.must(mustQueries).filter(filterQueries)))
-                .withPageable(PageRequest.of((int) pageNum - 1, (int) pageSize))
-                .withSort(Sort.by(Sort.Direction.DESC, "updatedAt"))
-                .build();
-        SearchHits<ProductSearchDocument> hits = elasticsearchOperations.search(query, ProductSearchDocument.class);
-        List<ProductSearchResponse> records = hits.getSearchHits().stream()
-                .map(SearchHit::getContent)
-                .map(ProductSearchResponse::fromDocument)
-                .toList();
-        long total = hits.getTotalHits();
-        long pages = pageSize == 0 ? 0 : (total + pageSize - 1) / pageSize;
-        return new PageResponse<>(records, total, pageNum, pageSize, pages);
+                .withSort(Sort.by(Sort.Direction.DESC, "updatedAt").and(Sort.by(Sort.Direction.DESC, "id")));
+    }
+
+    private String normalize(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
     }
 
     public void upsert(ProductEventMessage.ProductPayload product) {

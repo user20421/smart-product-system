@@ -1,6 +1,7 @@
 package com.smart.order.controller;
 
 import com.smart.common.api.ApiResponse;
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.api.PageResponse;
 import com.smart.order.controller.request.CreateOrderRequest;
 import com.smart.order.controller.request.PayOrderRequest;
@@ -11,6 +12,7 @@ import com.smart.order.service.PaymentService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -51,6 +53,17 @@ public class OrderController {
             @RequestParam(required = false) OrderStatus status
     ) {
         return ApiResponse.success(orderService.list(memberId, pageNum, pageSize, status));
+    }
+
+    @GetMapping("/cursor")
+    public ApiResponse<CursorPageResponse<OrderResponse>> listAfter(
+            @RequestHeader("X-User-Id") Long memberId,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页数量必须大于0")
+            @Max(value = 100, message = "每页最多100条") long pageSize,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) @Size(max = 512, message = "分页游标过长") String cursor
+    ) {
+        return ApiResponse.success(orderService.listAfter(memberId, pageSize, status, cursor));
     }
 
     @GetMapping("/{id}")

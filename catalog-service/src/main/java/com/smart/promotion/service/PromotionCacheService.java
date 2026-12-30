@@ -2,7 +2,10 @@ package com.smart.promotion.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smart.product.service.CatalogReadProtector;
 import com.smart.promotion.controller.response.PromotionWindowResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -19,6 +22,7 @@ import java.util.function.Supplier;
 @Service
 public class PromotionCacheService {
 
+    private static final Logger log = LoggerFactory.getLogger(PromotionCacheService.class);
     private static final DateTimeFormatter KEY_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
     private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
             "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
@@ -27,15 +31,18 @@ public class PromotionCacheService {
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final CatalogReadProtector readProtector;
     private final String cachePrefix;
 
     public PromotionCacheService(
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
+            CatalogReadProtector readProtector,
             @Value("${promotion.cache-prefix:promotion:window:}") String cachePrefix
     ) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.readProtector = readProtector;
         this.cachePrefix = cachePrefix;
     }
 
@@ -47,13 +54,24 @@ public class PromotionCacheService {
         }
         String lockKey = key + ":lock";
         String token = UUID.randomUUID().toString();
-        if (Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(lockKey, token, Duration.ofSeconds(2)))) {
+        boolean locked;
+        try {
+            locked = Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(lockKey, token, Duration.ofSeconds(2)));
+        } catch (RuntimeException exception) {
+            log.warn("Promotion cache lock is unavailable: {}", exception.getClass().getSimpleName());
+            return load(loader);
+        }
+        if (locked) {
             try {
-                PromotionWindowResponse response = loader.get();
+                PromotionWindowResponse response = load(loader);
                 write(key, response, startAt);
                 return response;
             } finally {
-                redisTemplate.execute(UNLOCK_SCRIPT, List.of(lockKey), token);
+                try {
+                    redisTemplate.execute(UNLOCK_SCRIPT, List.of(lockKey), token);
+                } catch (RuntimeException exception) {
+                    log.warn("Promotion cache unlock failed: {}", exception.getClass().getSimpleName());
+                }
             }
         }
         for (int attempt = 0; attempt < 20; attempt++) {
@@ -63,25 +81,31 @@ public class PromotionCacheService {
                 return cached;
             }
         }
-        PromotionWindowResponse response = loader.get();
+        PromotionWindowResponse response = load(loader);
         write(key, response, startAt);
         return response;
     }
 
     public void evict(LocalDateTime startAt) {
-        redisTemplate.delete(cachePrefix + KEY_TIME.format(startAt));
+        try {
+            redisTemplate.delete(cachePrefix + KEY_TIME.format(startAt));
+        } catch (RuntimeException exception) {
+            log.warn("Promotion cache eviction failed: {}", exception.getClass().getSimpleName());
+        }
     }
 
     private PromotionWindowResponse read(String key) {
-        String json = redisTemplate.opsForValue().get(key);
-        if (json == null) {
+        try {
+            String json = redisTemplate.opsForValue().get(key);
+            return json == null ? null : objectMapper.readValue(json, PromotionWindowResponse.class);
+        } catch (RuntimeException | JsonProcessingException exception) {
+            log.warn("Promotion cache read failed: {}", exception.getClass().getSimpleName());
             return null;
         }
-        try {
-            return objectMapper.readValue(json, PromotionWindowResponse.class);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("抢购活动缓存读取失败", exception);
-        }
+    }
+
+    private PromotionWindowResponse load(Supplier<PromotionWindowResponse> loader) {
+        return readProtector.execute("catalog:mysql:promotion", loader);
     }
 
     private void write(String key, PromotionWindowResponse response, LocalDateTime startAt) {
@@ -91,8 +115,8 @@ public class PromotionCacheService {
             long jitterMillis = ThreadLocalRandom.current().nextLong(0, 3000);
             Duration ttl = Duration.ofSeconds(Math.min(baseSeconds, remaining)).plusMillis(jitterMillis);
             redisTemplate.opsForValue().set(key, objectMapper.writeValueAsString(response), ttl);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("抢购活动缓存写入失败", exception);
+        } catch (RuntimeException | JsonProcessingException exception) {
+            log.warn("Promotion cache update failed: {}", exception.getClass().getSimpleName());
         }
     }
 

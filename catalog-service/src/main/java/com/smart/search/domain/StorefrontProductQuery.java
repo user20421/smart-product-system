@@ -11,6 +11,8 @@ public record StorefrontProductQuery(
         String specName,
         String specValue,
         long offset,
-        long limit
+        long limit,
+        String cursorUpdatedAt,
+        Long cursorId
 ) {
 }

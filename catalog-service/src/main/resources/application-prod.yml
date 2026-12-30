@@ -12,6 +12,12 @@ spring:
         ip: ${NACOS_DISCOVERY_IP}
       config:
         server-addr: ${NACOS_SERVER_ADDR}
+        fail-fast: true
+    sentinel:
+      enabled: ${SENTINEL_ENABLED:true}
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD}
+        client-ip: ${SENTINEL_CLIENT_IP}
   datasource:
     url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT:3306}/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER}

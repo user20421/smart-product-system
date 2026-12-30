@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PendingActionServiceTest {
 
-    private final PendingActionService pendingActionService = new PendingActionService();
+    private final PendingActionService pendingActionService = new PendingActionService(new InMemoryPendingActionStore());
 
     @Test
     void shouldCancelPendingActionWhenLoggingOut() {

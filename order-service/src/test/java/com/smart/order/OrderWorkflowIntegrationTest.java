@@ -2,6 +2,7 @@ package com.smart.order;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.smart.cart.infrastructure.mapper.CartItemMapper;
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.exception.BusinessException;
 import com.smart.cart.infrastructure.po.CartItemEntity;
 import com.smart.common.test.MySqlTestSupport;
@@ -174,6 +175,26 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
                 Wrappers.lambdaQuery(com.smart.order.infrastructure.po.PaymentRecordEntity.class)
                         .eq(com.smart.order.infrastructure.po.PaymentRecordEntity::getOrderId, created.id())
         ));
+    }
+
+    @Test
+    void shouldListOrdersWithCursorWithoutDuplicates() {
+        long memberId = 108L;
+        addCartItem(memberId, 1);
+        OrderResponse first = orderService.create(memberId, new CreateOrderRequest(10L, "CREATE-CURSOR-1"));
+        addCartItem(memberId, 1);
+        OrderResponse second = orderService.create(memberId, new CreateOrderRequest(10L, "CREATE-CURSOR-2"));
+        addCartItem(memberId, 1);
+        OrderResponse third = orderService.create(memberId, new CreateOrderRequest(10L, "CREATE-CURSOR-3"));
+
+        CursorPageResponse<OrderResponse> firstPage = orderService.listAfter(memberId, 2, null, null);
+        CursorPageResponse<OrderResponse> secondPage = orderService.listAfter(memberId, 2, null, firstPage.nextCursor());
+
+        assertEquals(List.of(third.id(), second.id()), firstPage.records().stream().map(OrderResponse::id).toList());
+        assertEquals(List.of(first.id()), secondPage.records().stream().map(OrderResponse::id).toList());
+        assertEquals(null, secondPage.nextCursor());
+        assertThrows(BusinessException.class, () -> orderService.listAfter(109L, 2, null, firstPage.nextCursor()));
+        assertThrows(BusinessException.class, () -> orderService.list(memberId, 1001, 10, null));
     }
 
     @Test

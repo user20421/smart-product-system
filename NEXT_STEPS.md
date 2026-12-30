@@ -23,7 +23,7 @@
 - 图片存储：商品和 SKU 图片通过 `catalog-service` 上传至 MinIO，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和持久化数据卷。本地容器及客户端默认启用，可通过 `STORAGE_ENABLED=false` 关闭客户端。
 - 生产配置：五个服务均提供 `application-prod.yml`，数据库、中间件地址和凭证通过环境变量注入，`prod` 不加载 `local` 种子数据。
 - 可观测性：使用 SkyWalking OAP/UI `10.4.0`、Java Agent `9.8.0` 和 Logstash Encoder `8.1`；本地日志包含 TID，生产日志输出带 TraceId 的 JSON，遥测数据保存到 Elasticsearch 的 `smart-product` 命名空间。SkyWalking 容器与 Agent 均为按需启用。
-- 自动化测试：后端默认无 ES 模式执行 40 个测试，启用 ES 时执行 44 个测试，覆盖 MySQL 搜索、ES 与 MQ 联动及启动补偿、订单履约与售后、库存回补、活动统一选价与缓存并发、Sentinel 和 Gateway；另有 2 个 MinIO 实际上传测试按需启用。前端 7 个 Playwright 测试覆盖商城搜索、登录拦截、管理员登录页角色精简、发货与售后审核、会员确认收货及部分退款、抢购商品与活动价展示。
+- 自动化测试：后端全量 `clean verify` 覆盖 MySQL 与 ES 搜索、MQ 联动、游标分页、订单履约与售后、库存回补、活动统一选价与缓存并发、Redis 短期状态、Sentinel 和 Gateway；另有 MinIO 实际上传测试按需启用。前端 25 个 Playwright 测试覆盖商城与会员游标翻页、身份权限、后台导航、订单履约售后、抢购和会员 AI。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
 - 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；发货、确认收货、整单/部分退款、重复审批、库存回补和真实 HTTP 履约售后闭环也已验证；临时测试数据已清理，现有会员及订单已保留。
 - 抢购活动已通过真实 HTTP 完整链路验证：同窗口统一展示 3 个商品，活动价下单、支付、自动发货、确认收货、按实付价部分退款及重复审批均正确；验证数据已清理，库存已恢复。
@@ -60,6 +60,59 @@
 - 查看状态：`docker compose -f compose.yaml -f compose.deploy.yaml ps`；查看单个容器日志：`docker logs --tail 100 <容器名>`。
 - 默认通过 DaoCloud 拉取 Java、Node 和 Nginx 基础镜像；可分别用 `BACKEND_BASE_IMAGE`、`NODE_BASE_IMAGE`、`NGINX_BASE_IMAGE` 改为其他镜像源，Dockerfile 中保留对应官方镜像的默认值。
 - 商城入口仍为 `http://127.0.0.1:5173/storefront`，Gateway 为 `http://127.0.0.1:8080`。已验证活动商品、ES 搜索、管理员登录以及普通会员注册和会员中心；演练会员为 `deploy_user / Deploy@123456`。
+
+## 开发测试数据
+
+- `deploy/dev-data/rebuild.py` 使用 Docker 中的 MySQL 和 Python 标准库生成关联完整的数据。默认生成 12000 个商品及 SKU、100 个会员、20000 笔订单、18000 笔支付、2000 条售后和 52668 条库存流水，足够进行深分页及常规性能验证。
+- 重建前自动备份四个业务数据库到 `deploy/dev-data/backups`，该目录不提交 Git。脚本只清理和重建 `DEV-` 前缀及保留 ID 段的数据，不清空原有账号和业务数据。
+- 开发会员账号为 `dev_member_001` 至 `dev_member_100`，密码统一为 `Admin@123456`，仅用于本地测试。
+
+```powershell
+python deploy/dev-data/rebuild.py backup
+python deploy/dev-data/rebuild.py rebuild
+python deploy/dev-data/rebuild.py verify
+python deploy/dev-data/rebuild.py cleanup
+```
+
+- `seed` 会跳过备份，仅用于已经完成备份后的快速重建。可通过 `--products`、`--orders`、`--members` 调整规模，脚本内置上限避免本机数据量失控。
+- `verify` 校验商品、订单、支付、售后、库存数量、孤儿记录、负库存及库存流水对账，任何异常都应先处理再压测。
+
+## 分页设计
+
+- 商城使用 `GET /api/open/products/search/cursor`，会员订单使用 `GET /api/orders/cursor`；返回 `records`、`nextCursor` 和 `hasMore`，游标绑定查询条件，以时间和 ID 稳定排序。
+- ES 使用 `search_after`，MySQL 使用游标条件，均避免连续翻页时扫描大偏移量。原页码接口保留用于兼容，公开接口最多访问 10000 条结果，后台页码接口最多访问 100000 条结果。
+- 后台商品、订单、售后和库存流水继续使用指定页跳转；库存现货也已改为分页，不再一次返回全部库存。商品和订单库通过 Flyway 增加分页索引。
+
+## Redis 与降级
+
+- 本地 Redis 配置 `maxmemory=64mb`、`maxmemory-policy=allkeys-lru`，容器上限 192MB；AOF 持久化保持开启。重点监控 `used_memory`、`evicted_keys` 和缓存命中率，频繁淘汰时再评估升到 128MB。
+- AI 对话历史和指代上下文使用 30 分钟 TTL，待确认操作使用 Redis Hash 与 Lua CAS，确认、取消、过期、替换和退出登录均按状态流转；终态记录保留 1 小时。Redis 故障后需要重新生成确认预览，不直接执行写操作。
+- 分类和品牌公共缓存使用 30 分钟加随机 TTL，后台修改在事务提交后失效。抢购缓存继续使用短 TTL、抖动和互斥锁，且只加载 3 个候选活动商品，避免万级数据下全量加载。
+- Redis 故障时公共数据与抢购查询回源 MySQL，Sentinel 资源 `catalog:mysql:public`、`catalog:mysql:promotion` 限制回源流量。认证、锁和关键写操作继续由数据库约束与状态校验兜底。
+
+## 配置边界与 Nacos 发布
+
+- 各模块的 `application.yml` 只保留稳定框架配置、本地安全默认值和环境变量占位；`application-local.yml` 管理本地非敏感差异，Nacos 地址、端口和命名空间由本地启动环境提供。
+- 数据库、Redis、RabbitMQ、JWT、内部服务凭证和模型 API Key 均通过环境变量注入，不写入 Nacos 模板或提交新的明文凭据。本地已有默认值仅供开发使用。
+- `deploy/nacos/config/local` 与 `deploy/nacos/config/prod` 保存非敏感运维配置，包括搜索后端、订单恢复参数、AI 模型参数、会话时长和 Gateway 超时。两个环境必须使用不同的 Nacos 命名空间，`prod` 发布时必须显式设置 `NACOS_NAMESPACE`。
+- `local` 使用 `optional:nacos`，允许离线启动；`prod` 开启 `spring.cloud.nacos.config.fail-fast=true`，配置中心不可用时阻止服务带错误配置启动。
+- Sentinel 规则位于 `deploy/sentinel/rules`，发布到 `SENTINEL_GROUP` 并支持动态下发。搜索后端、定时任务表达式、条件 Bean 和模型客户端等配置修改后需要重启对应服务，不能当作实时开关使用。
+- 每项配置只保留一个主要来源；修改前先确认它属于启动配置、Nacos 运维配置还是环境凭据，并记录是否需要重启。
+
+发布本地配置：
+
+```powershell
+python deploy/nacos/publish.py --profile local
+```
+
+发布生产配置：
+
+```powershell
+$env:NACOS_NAMESPACE = '生产命名空间ID'
+python deploy/nacos/publish.py --profile prod
+```
+
+脚本只发布配置，不读取或上传环境凭据；Nacos 需要认证时使用 `NACOS_USERNAME`、`NACOS_PASSWORD`，服务地址使用 `NACOS_SERVER_ADDR`。
 
 ## 生产配置
 

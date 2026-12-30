@@ -1,7 +1,10 @@
 package com.smart.search.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
+import com.smart.common.api.SortCursor;
 import com.smart.common.exception.BusinessException;
 import com.smart.product.domain.enums.ProductStatus;
 import com.smart.product.domain.enums.SkuStatus;
@@ -19,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 @Service
@@ -53,6 +58,7 @@ public class MySqlProductSearchService implements ProductSearchService {
             String specValue
     ) {
         validateFilters(minPrice, maxPrice, specName, specValue);
+        long offset = PageWindow.validate(pageNum, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
         StorefrontProductQuery query = new StorefrontProductQuery(
                 normalize(keyword),
                 categoryId,
@@ -61,8 +67,10 @@ public class MySqlProductSearchService implements ProductSearchService {
                 maxPrice,
                 normalize(specName),
                 normalize(specValue),
-                (pageNum - 1) * pageSize,
-                pageSize
+                offset,
+                pageSize,
+                null,
+                null
         );
         long total = productSpuMapper.countStorefront(query);
         List<ProductSearchResponse> records = total == 0
@@ -72,6 +80,60 @@ public class MySqlProductSearchService implements ProductSearchService {
                         .toList();
         long pages = pageSize == 0 ? 0 : (total + pageSize - 1) / pageSize;
         return new PageResponse<>(records, total, pageNum, pageSize, pages);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursorPageResponse<ProductSearchResponse> searchAfter(
+            long pageSize,
+            String encodedCursor,
+            String keyword,
+            Long categoryId,
+            Long brandId,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String specName,
+            String specValue
+    ) {
+        PageWindow.validate(1, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
+        validateFilters(minPrice, maxPrice, specName, specValue);
+        String normalizedKeyword = normalize(keyword);
+        String normalizedSpecName = normalize(specName);
+        String normalizedSpecValue = normalize(specValue);
+        String context = ProductSearchCursor.context(
+                normalizedKeyword, categoryId, brandId, minPrice, maxPrice, normalizedSpecName, normalizedSpecValue
+        );
+        SortCursor cursor = ProductSearchCursor.decode(encodedCursor, context);
+        if (cursor != null) {
+            try {
+                LocalDateTime.parse(cursor.sortValue());
+            } catch (DateTimeParseException exception) {
+                throw SortCursor.invalid();
+            }
+        }
+        StorefrontProductQuery query = new StorefrontProductQuery(
+                normalizedKeyword,
+                categoryId,
+                brandId,
+                minPrice,
+                maxPrice,
+                normalizedSpecName,
+                normalizedSpecValue,
+                0,
+                pageSize + 1,
+                cursor == null ? null : cursor.sortValue(),
+                cursor == null ? null : cursor.id()
+        );
+        List<ProductSpuEntity> entities = productSpuMapper.selectStorefrontPage(query);
+        boolean hasMore = entities.size() > pageSize;
+        List<ProductSpuEntity> pageEntities = hasMore ? entities.subList(0, (int) pageSize) : entities;
+        List<ProductSearchResponse> records = productPayloadFactory.getProducts(pageEntities).stream()
+                .map(ProductSearchResponse::fromPayload)
+                .toList();
+        String nextCursor = hasMore && !pageEntities.isEmpty()
+                ? new SortCursor(context, pageEntities.getLast().getUpdatedAt().toString(), pageEntities.getLast().getId()).encode()
+                : null;
+        return new CursorPageResponse<>(records, nextCursor, hasMore);
     }
 
     @Override

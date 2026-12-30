@@ -1,5 +1,6 @@
 package com.smart.ai.chat.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -9,7 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChatMemoryServiceTest {
 
-    private final ChatMemoryService memoryService = new ChatMemoryService();
+    private final ChatMemoryService memoryService = new ChatMemoryService(
+            TestRedisFactory.create(), new ObjectMapper(), "test:", java.time.Duration.ofMinutes(30)
+    );
 
     @Test
     void shouldKeepRecentCompleteTurnsAndClearByMember() {

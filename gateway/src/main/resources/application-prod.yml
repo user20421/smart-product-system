@@ -12,6 +12,7 @@ spring:
         ip: ${NACOS_DISCOVERY_IP}
       config:
         server-addr: ${NACOS_SERVER_ADDR}
+        fail-fast: true
     gateway:
       globalcors:
         cors-configurations:

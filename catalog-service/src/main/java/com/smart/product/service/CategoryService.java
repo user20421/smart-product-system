@@ -24,10 +24,16 @@ public class CategoryService {
 
     private final CategoryMapper categoryMapper;
     private final CategoryDomainService categoryDomainService;
+    private final PublicCatalogCacheService publicCatalogCacheService;
 
-    public CategoryService(CategoryMapper categoryMapper, CategoryDomainService categoryDomainService) {
+    public CategoryService(
+            CategoryMapper categoryMapper,
+            CategoryDomainService categoryDomainService,
+            PublicCatalogCacheService publicCatalogCacheService
+    ) {
         this.categoryMapper = categoryMapper;
         this.categoryDomainService = categoryDomainService;
+        this.publicCatalogCacheService = publicCatalogCacheService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -40,6 +46,7 @@ public class CategoryService {
                 IdWorker.getId(), parent, name, request.sort(), request.status()
         );
         categoryMapper.insert(entity);
+        publicCatalogCacheService.evictAfterCommit();
         return CategoryResponse.fromEntity(getRequiredEntity(entity.getId()));
     }
 
@@ -69,6 +76,7 @@ public class CategoryService {
                     HttpStatus.CONFLICT
             );
         }
+        publicCatalogCacheService.evictAfterCommit();
         return CategoryResponse.fromEntity(getRequiredEntity(id));
     }
 
@@ -95,6 +103,10 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<CategoryResponse> getEnabledTree() {
+        return publicCatalogCacheService.categories(this::loadEnabledTree);
+    }
+
+    private List<CategoryResponse> loadEnabledTree() {
         List<CategoryEntity> entities = categoryMapper.selectList(
                 Wrappers.lambdaQuery(CategoryEntity.class)
                         .eq(CategoryEntity::getStatus, CategoryStatus.ENABLED)

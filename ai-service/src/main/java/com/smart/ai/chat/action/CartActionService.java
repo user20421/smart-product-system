@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -97,14 +98,11 @@ public class CartActionService {
     }
 
     public CartActionDTO confirm(Long memberId, String conversationId, String actionId) {
-        PendingCartAction action = pendingActionService.get(memberId, conversationId, actionId);
-        synchronized (action) {
-            if (action.status != ActionStatus.PENDING) {
-                return toDto(action);
-            }
-            action.status = ActionStatus.EXECUTING;
-            action.resultMessage = "正在执行加购，请稍候。";
+        Optional<PendingCartAction> started = pendingActionService.start(memberId, conversationId, actionId);
+        if (started.isEmpty()) {
+            return toDto(pendingActionService.get(memberId, conversationId, actionId));
         }
+        PendingCartAction action = started.get();
         try {
             ProductSearchDTO product = storefrontProductClient.getById(action.productId).data();
             if (!product.updatedAt().equals(action.productUpdatedAt)) {
@@ -136,34 +134,26 @@ public class CartActionService {
     }
 
     public CartActionDTO cancel(Long memberId, String conversationId, String actionId) {
-        PendingCartAction action = pendingActionService.get(memberId, conversationId, actionId);
-        synchronized (action) {
-            if (action.status != ActionStatus.PENDING) {
-                return toDto(action);
-            }
-            action.status = ActionStatus.CANCELLED;
-            action.resultMessage = "操作已取消，未执行任何修改。";
+        Optional<PendingCartAction> cancelled = pendingActionService.cancel(memberId, conversationId, actionId);
+        PendingCartAction action = cancelled.orElseGet(() -> pendingActionService.get(memberId, conversationId, actionId));
+        if (cancelled.isPresent()) {
+            chatMemoryService.append(
+                    memberId, conversationId,
+                    new UserMessage("取消操作 " + actionId),
+                    new AssistantMessage(action.resultMessage)
+            );
         }
-        chatMemoryService.append(
-                memberId, conversationId,
-                new UserMessage("取消操作 " + actionId),
-                new AssistantMessage(action.resultMessage)
-        );
         return toDto(action);
     }
 
     private CartActionDTO finish(PendingCartAction action, ActionStatus status, String message, Boolean added) {
-        synchronized (action) {
-            action.status = status;
-            action.resultMessage = message;
-            action.added = added;
-        }
+        PendingCartAction finished = pendingActionService.finish(action, status, message, added);
         chatMemoryService.append(
-                action.memberId, action.conversationId,
-                new UserMessage("确认执行 " + action.actionId),
+                finished.memberId, finished.conversationId,
+                new UserMessage("确认执行 " + finished.actionId),
                 new AssistantMessage(message)
         );
-        return toDto(action);
+        return toDto(finished);
     }
 
     private ProductQueryService.ProductSearchResult findProduct(Map<String, Object> params) {

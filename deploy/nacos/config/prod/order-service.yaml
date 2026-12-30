@@ -1,0 +1,11 @@
+order:
+  payment-timeout: PT15M
+  payment-recovery:
+    enabled: true
+    stale-after: PT1M
+    scan-delay-ms: 60000
+    batch-size: 100
+  expiration:
+    enabled: true
+    scan-delay-ms: 60000
+    batch-size: 100

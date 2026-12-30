@@ -1,0 +1,3 @@
+search:
+  backend: elasticsearch
+  index-name: products

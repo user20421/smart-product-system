@@ -1,0 +1,3 @@
+security:
+  jwt:
+    expires-seconds: 7200

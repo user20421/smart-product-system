@@ -2,6 +2,7 @@ package com.smart.search;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.catalog.CatalogServiceApplication;
+import com.smart.common.api.CursorPageResponse;
 import com.smart.common.test.MySqlTestSupport;
 import com.smart.common.test.RedisTestResource;
 import com.smart.common.test.TestResources;
@@ -41,12 +42,14 @@ import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -173,6 +176,33 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
         ProductEventMessage oldDelete = event(productId, "旧商品", "OFF_SHELF", now.minusSeconds(3600), "event-old-delete");
         productSearchListener.onProductEvent(objectMapper.writeValueAsString(oldDelete));
         assertEquals("最新商品", productSearchRepository.findById(productId).orElseThrow().getName());
+    }
+
+    @Test
+    void shouldTraverseSearchAfterWithoutDuplicates() {
+        for (int index = 1; index <= 3; index++) {
+            ProductResponse product = createProductWithSku("ES 游标商品 " + index);
+            productService.onShelf(product.id(), product.version());
+        }
+        productOutboxPublisher.publishPending();
+        await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() ->
+                assertEquals(3, productSearchService.search(
+                        1, 10, "ES 游标商品", null, null, null, null, null, null
+                ).total())
+        );
+
+        CursorPageResponse<com.smart.search.controller.response.ProductSearchResponse> firstPage =
+                productSearchService.searchAfter(2, null, "ES 游标商品", null, null, null, null, null, null);
+        CursorPageResponse<com.smart.search.controller.response.ProductSearchResponse> secondPage =
+                productSearchService.searchAfter(2, firstPage.nextCursor(), "ES 游标商品", null, null, null, null, null, null);
+
+        List<Long> ids = new ArrayList<>();
+        firstPage.records().forEach(record -> ids.add(record.id()));
+        secondPage.records().forEach(record -> ids.add(record.id()));
+        assertEquals(2, firstPage.records().size());
+        assertEquals(1, secondPage.records().size());
+        assertEquals(3, ids.stream().distinct().count());
+        assertFalse(secondPage.hasMore());
     }
 
     @Test

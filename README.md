@@ -31,6 +31,7 @@ smart-product-system/
 ├─ user-service/               # 管理员、会员、登录和收货地址
 ├─ inventory-service/          # 库存预占、扣减、释放和回补
 ├─ order-service/              # 购物车、订单、支付、履约和售后
+├─ ai-service/                 # 会员对话、意图路由和可靠加购确认
 ├─ catalog-api/                # 商品 Feign 契约
 ├─ user-api/                   # 用户 Feign 契约
 ├─ inventory-api/              # 库存 Feign 契约
@@ -71,13 +72,14 @@ docker compose up -d
 ./mvnw.cmd -DskipTests package
 ```
 
-分别启动以下五个服务，可使用不同终端或 IntelliJ IDEA：
+分别启动以下六个服务，可使用不同终端或 IntelliJ IDEA：
 
 ```powershell
 java -jar user-service/target/user-service-0.0.1-SNAPSHOT.jar
 java -jar inventory-service/target/inventory-service-0.0.1-SNAPSHOT.jar
 java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar
 java -jar order-service/target/order-service-0.0.1-SNAPSHOT.jar
+java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.jar
 java -jar gateway/target/gateway-0.0.1-SNAPSHOT.jar
 ```
 
@@ -135,12 +137,10 @@ npm run test:e2e
 
 当前验证结果：
 
-- 后端 40 项测试通过，另有 4 项 ES 专项测试按需启用。
-- MinIO 2 项实际上传测试通过。
-- 前端 7 项浏览器测试通过。
-- 受控基准压测：787 笔支付订单，业务失败率 0%，平均约 54.86 个请求/秒。
-- Sentinel 压测：737 笔支付订单，业务失败率 0%，登录限流正常生效。
-- 压测中未出现丢弃迭代、越界用户或库存异常。
+- 后端全量 `clean verify` 通过，包含 ES 搜索与 MQ 联动专项测试。
+- 前端 25 项浏览器测试通过，覆盖商城与会员游标翻页、后台导航和会员 AI。
+- 开发测试数据对账通过，真实接口已验证连续两页无重复、错误游标和过深页码拒绝。
+- 历史受控压测中未出现丢弃迭代、越界用户或库存异常；后续性能对比使用同一档适度负载。
 
 压测脚本：
 
@@ -160,6 +160,8 @@ python deploy/load/load_test.py cleanup
 - [本机应用容器部署配置](compose.deploy.yaml)
 - [Elasticsearch 可选部署配置](compose.search.yaml)
 - [压测执行与数据清理脚本](deploy/load/load_test.py)
+- [开发测试数据重建与对账脚本](deploy/dev-data/rebuild.py)
+- [Nacos 配置发布脚本](deploy/nacos/publish.py)
 - [压测场景脚本](deploy/load/commerce.js)
 - [Sentinel 规则](deploy/sentinel/rules/)
 

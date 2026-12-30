@@ -1,11 +1,13 @@
 package com.smart.inventory;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.smart.common.api.PageResponse;
 import com.smart.common.test.MySqlTestSupport;
 import com.smart.inventory.api.dto.InventoryReserveRequest;
 import com.smart.inventory.api.dto.InventoryRestockRequest;
 import com.smart.common.exception.BusinessException;
 import com.smart.inventory.domain.enums.InventoryOperationType;
+import com.smart.inventory.controller.admin.response.InventoryStockResponse;
 import com.smart.inventory.domain.enums.WarehouseStatus;
 import com.smart.inventory.infrastructure.mapper.InventoryFlowMapper;
 import com.smart.inventory.infrastructure.mapper.InventoryStockMapper;
@@ -14,6 +16,7 @@ import com.smart.inventory.infrastructure.po.InventoryFlowEntity;
 import com.smart.inventory.infrastructure.po.InventoryStockEntity;
 import com.smart.inventory.infrastructure.po.WarehouseEntity;
 import com.smart.inventory.service.InventoryReservationService;
+import com.smart.inventory.service.InventoryStockService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,8 @@ class InventoryReservationIntegrationTest extends MySqlTestSupport {
     private InventoryFlowMapper inventoryFlowMapper;
     @Autowired
     private WarehouseMapper warehouseMapper;
+    @Autowired
+    private InventoryStockService inventoryStockService;
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
@@ -81,6 +86,15 @@ class InventoryReservationIntegrationTest extends MySqlTestSupport {
         jdbcTemplate.update("DELETE FROM inventory_flow");
         jdbcTemplate.update("DELETE FROM inventory_stock");
         jdbcTemplate.update("DELETE FROM warehouse");
+    }
+
+    @Test
+    void shouldPageStocksAndRejectDeepPages() {
+        PageResponse<InventoryStockResponse> page = inventoryStockService.getStocks(1, 10, null, null);
+
+        assertEquals(1, page.total());
+        assertEquals(stockId, page.records().getFirst().id());
+        assertThrows(BusinessException.class, () -> inventoryStockService.getStocks(10001, 10, null, null));
     }
 
     @Test

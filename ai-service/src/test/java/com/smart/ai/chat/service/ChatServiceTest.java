@@ -3,6 +3,7 @@ package com.smart.ai.chat.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.ai.chat.dto.ChatRequest;
 import com.smart.ai.chat.action.CartActionService;
+import com.smart.ai.chat.action.InMemoryPendingActionStore;
 import com.smart.ai.chat.action.PendingActionService;
 import com.smart.ai.chat.intent.BusinessIntentService;
 import com.smart.ai.chat.intent.FastIntentService;
@@ -68,9 +69,13 @@ class ChatServiceTest {
 
     @BeforeEach
     void setUp() {
-        memoryService = new ChatMemoryService();
-        ConversationContextService contextService = new ConversationContextService(new ObjectMapper());
-        PendingActionService pendingActionService = new PendingActionService();
+        memoryService = new ChatMemoryService(
+                TestRedisFactory.create(), new ObjectMapper(), "test:", java.time.Duration.ofMinutes(30)
+        );
+        ConversationContextService contextService = new ConversationContextService(
+                TestRedisFactory.create(), new ObjectMapper(), "test:", java.time.Duration.ofMinutes(30)
+        );
+        PendingActionService pendingActionService = new PendingActionService(new InMemoryPendingActionStore());
         chatService = new ChatService(
                 new FastIntentService(),
                 new IntentClassificationService(ChatClient.builder(chatModel), memoryService, contextService),

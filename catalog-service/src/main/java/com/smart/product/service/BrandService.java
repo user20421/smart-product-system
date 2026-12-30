@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
 import com.smart.common.exception.BusinessException;
 import com.smart.product.controller.admin.request.BrandCreateRequest;
 import com.smart.product.controller.admin.request.BrandUpdateRequest;
@@ -25,10 +26,16 @@ public class BrandService {
 
     private final BrandMapper brandMapper;
     private final BrandDomainService brandDomainService;
+    private final PublicCatalogCacheService publicCatalogCacheService;
 
-    public BrandService(BrandMapper brandMapper, BrandDomainService brandDomainService) {
+    public BrandService(
+            BrandMapper brandMapper,
+            BrandDomainService brandDomainService,
+            PublicCatalogCacheService publicCatalogCacheService
+    ) {
         this.brandMapper = brandMapper;
         this.brandDomainService = brandDomainService;
+        this.publicCatalogCacheService = publicCatalogCacheService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -45,6 +52,7 @@ public class BrandService {
         );
         ensureUniqueName(entity.getName(), entity.getEnglishName(), null);
         brandMapper.insert(entity);
+        publicCatalogCacheService.evictAfterCommit();
         return BrandResponse.fromEntity(getRequiredEntity(entity.getId()));
     }
 
@@ -73,6 +81,7 @@ public class BrandService {
                     HttpStatus.CONFLICT
             );
         }
+        publicCatalogCacheService.evictAfterCommit();
         return BrandResponse.fromEntity(getRequiredEntity(id));
     }
 
@@ -88,6 +97,7 @@ public class BrandService {
             String keyword,
             BrandStatus status
     ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         String normalizedKeyword = normalizeOptional(keyword);
         LambdaQueryWrapper<BrandEntity> query = Wrappers.lambdaQuery(BrandEntity.class)
                 .and(normalizedKeyword != null, wrapper -> wrapper
@@ -107,14 +117,14 @@ public class BrandService {
 
     @Transactional(readOnly = true)
     public List<BrandResponse> getEnabledBrands() {
-        return brandMapper.selectList(
+        return publicCatalogCacheService.brands(() -> brandMapper.selectList(
                         Wrappers.lambdaQuery(BrandEntity.class)
                                 .eq(BrandEntity::getStatus, BrandStatus.ENABLED)
                                 .orderByAsc(BrandEntity::getSort)
                                 .orderByAsc(BrandEntity::getId)
                 ).stream()
                 .map(BrandResponse::fromEntity)
-                .toList();
+                .toList());
     }
 
     private BrandEntity getRequiredEntity(Long id) {

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.smart.common.api.PageResponse;
+import com.smart.common.api.PageWindow;
 import com.smart.common.exception.BusinessException;
 import com.smart.product.controller.admin.request.ProductCreateRequest;
 import com.smart.product.controller.admin.request.ProductUpdateRequest;
@@ -126,6 +127,7 @@ public class ProductService {
             Long brandId,
             ProductStatus status
     ) {
+        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         String normalizedKeyword = normalizeOptional(keyword);
         LambdaQueryWrapper<ProductSpuEntity> query = Wrappers.lambdaQuery(ProductSpuEntity.class)
                 .and(normalizedKeyword != null, wrapper -> wrapper

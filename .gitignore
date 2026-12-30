@@ -33,6 +33,9 @@ __pycache__/
 deploy/load/work/
 deploy/load/results/
 
+# Development data backups
+deploy/dev-data/backups/
+
 # OS
 .DS_Store
 Thumbs.db
