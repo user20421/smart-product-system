@@ -36,6 +36,14 @@ spring:
 
 search:
   backend: ${SEARCH_BACKEND:elasticsearch}
+  replica:
+    enabled: ${MYSQL_REPLICA_ENABLED:true}
+    host: ${MYSQL_REPLICA_HOST:mysql-replica}
+    port: ${MYSQL_REPLICA_PORT:3306}
+    database: ${MYSQL_REPLICA_DATABASE:smart_product_catalog}
+    username: ${MYSQL_REPLICA_USER:readonly_app}
+    password: ${MYSQL_REPLICA_PASSWORD}
+    max-lag-seconds: ${MYSQL_REPLICA_MAX_LAG_SECONDS:5}
 
 storage:
   type: ${STORAGE_TYPE:local}

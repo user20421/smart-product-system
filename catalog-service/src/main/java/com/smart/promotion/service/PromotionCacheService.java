@@ -4,19 +4,19 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.product.service.CatalogReadProtector;
 import com.smart.promotion.controller.response.PromotionWindowResponse;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 @Service
@@ -24,23 +24,22 @@ public class PromotionCacheService {
 
     private static final Logger log = LoggerFactory.getLogger(PromotionCacheService.class);
     private static final DateTimeFormatter KEY_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
-    private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
-            "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
-            Long.class
-    );
 
     private final StringRedisTemplate redisTemplate;
+    private final RedissonClient redissonClient;
     private final ObjectMapper objectMapper;
     private final CatalogReadProtector readProtector;
     private final String cachePrefix;
 
     public PromotionCacheService(
             StringRedisTemplate redisTemplate,
+            RedissonClient redissonClient,
             ObjectMapper objectMapper,
             CatalogReadProtector readProtector,
             @Value("${promotion.cache-prefix:promotion:window:}") String cachePrefix
     ) {
         this.redisTemplate = redisTemplate;
+        this.redissonClient = redissonClient;
         this.objectMapper = objectMapper;
         this.readProtector = readProtector;
         this.cachePrefix = cachePrefix;
@@ -52,26 +51,29 @@ public class PromotionCacheService {
         if (cached != null) {
             return cached;
         }
-        String lockKey = key + ":lock";
-        String token = UUID.randomUUID().toString();
+        RLock lock;
         boolean locked;
         try {
-            locked = Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(lockKey, token, Duration.ofSeconds(2)));
+            lock = redissonClient.getLock(key + ":lock");
+            locked = lock.tryLock(2, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("等待抢购活动缓存重建锁时被中断", exception);
         } catch (RuntimeException exception) {
             log.warn("Promotion cache lock is unavailable: {}", exception.getClass().getSimpleName());
             return load(loader);
         }
         if (locked) {
             try {
+                cached = read(key);
+                if (cached != null) {
+                    return cached;
+                }
                 PromotionWindowResponse response = load(loader);
                 write(key, response, startAt);
                 return response;
             } finally {
-                try {
-                    redisTemplate.execute(UNLOCK_SCRIPT, List.of(lockKey), token);
-                } catch (RuntimeException exception) {
-                    log.warn("Promotion cache unlock failed: {}", exception.getClass().getSimpleName());
-                }
+                unlockSafely(lock);
             }
         }
         for (int attempt = 0; attempt < 20; attempt++) {
@@ -84,6 +86,16 @@ public class PromotionCacheService {
         PromotionWindowResponse response = load(loader);
         write(key, response, startAt);
         return response;
+    }
+
+    private void unlockSafely(RLock lock) {
+        try {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        } catch (RuntimeException exception) {
+            log.warn("Promotion cache unlock failed: {}", exception.getClass().getSimpleName());
+        }
     }
 
     public void evict(LocalDateTime startAt) {

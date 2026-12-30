@@ -5,10 +5,12 @@ import com.auth0.jwt.interfaces.DecodedJWT;
 import com.smart.common.api.ApiResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.lettuce.core.RedisException;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -72,8 +74,10 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             return unauthorized(exchange);
         }
 
-        return redisTemplate.opsForValue().get(SESSION_PREFIX + jwt.getId())
+        return Mono.defer(() -> redisTemplate.opsForValue().get(SESSION_PREFIX + jwt.getId()))
                 .switchIfEmpty(Mono.error(new InvalidSessionException()))
+                .onErrorResume(this::isSessionStoreUnavailable,
+                        exception -> Mono.error(new SessionStoreUnavailableException(exception)))
                 .flatMap(userId -> {
                     if (!userId.equals(jwt.getSubject())) {
                         return unauthorized(exchange);
@@ -101,7 +105,13 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
                     }
                     return chain.filter(withUserHeaders(exchange, jwt, userId, permissions));
                 })
-                .onErrorResume(InvalidSessionException.class, exception -> unauthorized(exchange));
+                .onErrorResume(InvalidSessionException.class, exception -> unauthorized(exchange))
+                .onErrorResume(SessionStoreUnavailableException.class, exception -> writeError(
+                        exchange,
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "AUTH_SERVICE_UNAVAILABLE",
+                        "登录状态暂时无法校验，请稍后重试"
+                ));
     }
 
     @Override
@@ -182,6 +192,17 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
         return exchange.mutate().request(request).build();
     }
 
+    private boolean isSessionStoreUnavailable(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof DataAccessException || current instanceof RedisException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
     private Mono<Void> unauthorized(ServerWebExchange exchange) {
         return writeError(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "登录状态无效或已过期");
     }
@@ -201,6 +222,12 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             return response.writeWith(Mono.just(buffer));
         } catch (JsonProcessingException exception) {
             return response.setComplete();
+        }
+    }
+
+    private static final class SessionStoreUnavailableException extends RuntimeException {
+        private SessionStoreUnavailableException(Throwable cause) {
+            super(cause);
         }
     }
 

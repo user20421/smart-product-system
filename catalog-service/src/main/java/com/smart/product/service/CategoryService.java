@@ -10,6 +10,7 @@ import com.smart.product.domain.CategoryDomainService;
 import com.smart.product.domain.enums.CategoryStatus;
 import com.smart.product.infrastructure.mapper.CategoryMapper;
 import com.smart.product.infrastructure.po.CategoryEntity;
+import com.smart.search.service.ReplicaCatalogQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,15 +26,18 @@ public class CategoryService {
     private final CategoryMapper categoryMapper;
     private final CategoryDomainService categoryDomainService;
     private final PublicCatalogCacheService publicCatalogCacheService;
+    private final ReplicaCatalogQueryService replicaCatalogQueryService;
 
     public CategoryService(
             CategoryMapper categoryMapper,
             CategoryDomainService categoryDomainService,
-            PublicCatalogCacheService publicCatalogCacheService
+            PublicCatalogCacheService publicCatalogCacheService,
+            ReplicaCatalogQueryService replicaCatalogQueryService
     ) {
         this.categoryMapper = categoryMapper;
         this.categoryDomainService = categoryDomainService;
         this.publicCatalogCacheService = publicCatalogCacheService;
+        this.replicaCatalogQueryService = replicaCatalogQueryService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -107,12 +111,13 @@ public class CategoryService {
     }
 
     private List<CategoryResponse> loadEnabledTree() {
-        List<CategoryEntity> entities = categoryMapper.selectList(
-                Wrappers.lambdaQuery(CategoryEntity.class)
-                        .eq(CategoryEntity::getStatus, CategoryStatus.ENABLED)
-                        .orderByAsc(CategoryEntity::getSort)
-                        .orderByAsc(CategoryEntity::getId)
-        );
+        List<CategoryEntity> entities = replicaCatalogQueryService.selectEnabledCategories()
+                .orElseGet(() -> categoryMapper.selectList(
+                        Wrappers.lambdaQuery(CategoryEntity.class)
+                                .eq(CategoryEntity::getStatus, CategoryStatus.ENABLED)
+                                .orderByAsc(CategoryEntity::getSort)
+                                .orderByAsc(CategoryEntity::getId)
+                ));
         Map<Long, List<CategoryEntity>> childrenByParent = entities.stream()
                 .collect(Collectors.groupingBy(
                         CategoryEntity::getParentId,

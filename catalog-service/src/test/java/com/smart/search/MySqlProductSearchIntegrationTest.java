@@ -39,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(classes = CatalogServiceApplication.class)
-@TestPropertySource(properties = "search.backend=mysql")
+@TestPropertySource(properties = {"search.backend=mysql", "search.replica.enabled=false"})
 class MySqlProductSearchIntegrationTest extends MySqlTestSupport {
 
     @Autowired

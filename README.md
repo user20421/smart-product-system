@@ -16,7 +16,7 @@
 ## 技术栈
 
 - **后端**：Java 21、Spring Boot、Spring Cloud、Nacos、Spring Cloud Gateway、OpenFeign、MyBatis-Plus、Flyway。
-- **数据与中间件**：MySQL、Redis、RabbitMQ、Elasticsearch、MinIO。
+- **数据与中间件**：MySQL 主从复制、Redis/Redisson、RabbitMQ、Elasticsearch、MinIO（可选）。
 - **前端**：Vue 3、TypeScript、Vite、Vue Router、Pinia、Element Plus。
 - **工程化**：Maven 多模块、Docker Compose、Playwright、k6。
 
@@ -62,7 +62,7 @@ smart-product-system/
 docker compose up -d
 ```
 
-默认启动 MySQL、Redis、RabbitMQ、Nacos 和 Elasticsearch。已有容器也可使用 `docker compose start` 启动。
+默认启动 MySQL 主库与从库、Redis、RabbitMQ、Nacos 和 Elasticsearch。已有容器也可使用 `docker compose start` 启动。
 
 ### 启动后端
 
@@ -95,7 +95,7 @@ npm run dev
 
 | 组件 | 当前默认方式 |
 | --- | --- |
-| MySQL、Redis、RabbitMQ、Nacos | 默认启动 |
+| MySQL 主库（3306）与从库（3307）、Redis、RabbitMQ、Nacos | 默认启动 |
 | 本地图片存储 | 默认使用 `D:/code/javaproject/smart-product-data/storage`，上传默认开启 |
 | MinIO | 可选对象存储实现，默认不启动 |
 | Elasticsearch | 默认启动并用于商品搜索，MySQL 搜索可显式切换 |
@@ -104,6 +104,14 @@ npm run dev
 | Seata | 未采用，当前使用本地事务、幂等补偿和可靠消息 |
 
 开发和测试默认不启动五个微服务容器。只有实际部署或部署配置专项验证时，才使用完整的应用容器编排。
+
+### MySQL 主从与 Redisson
+
+- 主库负责全部写入和强一致查询；MySQL 商品搜索、分类树和品牌列表使用从库，延迟超过 5 秒、复制线程异常或查询失败时回退主库。
+- 从库通过 `readonly_app` 只读账号访问，连接参数使用 `MYSQL_REPLICA_*` 配置；从库未启动时，商品服务仍可启动并提供主库查询，也可设置 `MYSQL_REPLICA_ENABLED=false` 完全关闭从库尝试。
+- 商品抢购缓存重建使用 Redisson 自动续期锁和缓存双重检查；商品 Outbox、订单超时取消和支付恢复使用非阻塞任务互斥锁。
+- Redis 使用 `noeviction` 保护会话与锁，公共缓存故障回源 MySQL 并限制本地回源并发，缓存删除失败自动重试；认证存储异常返回 `503`，不会绕过会话校验。
+- 主库故障采用人工核验和切换，备份恢复及操作命令见 [详细恢复指南](NEXT_STEPS.md)。
 
 ## 演示入口与账号
 
@@ -142,6 +150,8 @@ npm run test:e2e
 - 前端 25 项浏览器测试通过，覆盖商城与会员游标翻页、后台导航和会员 AI。
 - 开发测试数据对账通过，真实接口已验证指定页、深页、连续翻页无重复、错误游标和过深页码拒绝。
 - 日常性能对比固定使用 40 个虚拟用户、每人 50 次请求（2000 次/轮），连续三轮错误率均为 0%；更高档位仅用于探索瓶颈。
+- MySQL 主从只读最新三轮吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms，错误率均为 0%。
+- 已实测持锁期间 Redis 停止与恢复、Gateway 和登录故障响应、原会话恢复，以及公共缓存降级和失效重试。
 
 压测脚本：
 
@@ -171,4 +181,4 @@ python deploy/load/load_test.py cleanup
 - 本机及单机部署条件下，假定微服务和基础设施启动后持续可用。
 - 支付、退款和物流为模拟实现，不连接第三方平台。
 - 抢购与常规压测用于验证功能、并发正确性和当前负载下的稳定性，不作为生产容量承诺。
-- 故障转移、多实例容灾和生产高可用不属于当前阶段范围。
+- 从库查询故障回退和备份恢复已覆盖；主库故障采用人工核验与切换，自动主库选举、多机房容灾和生产高可用不属于当前阶段范围。

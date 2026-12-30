@@ -117,12 +117,23 @@ mybatis-plus:
 
 catalog:
   public-cache-prefix: ${CATALOG_PUBLIC_CACHE_PREFIX:catalog:public:}
+  read:
+    max-concurrent: ${CATALOG_READ_MAX_CONCURRENT:32}
+    acquire-timeout-ms: ${CATALOG_READ_ACQUIRE_TIMEOUT_MS:200}
 
 search:
   backend: ${SEARCH_BACKEND:elasticsearch}
   index-name: ${SEARCH_INDEX_NAME:products}
   consumption-key-prefix: ${SEARCH_CONSUMPTION_KEY_PREFIX:search:consumed:}
   count-key-prefix: ${SEARCH_COUNT_KEY_PREFIX:search:count:}
+  replica:
+    enabled: ${MYSQL_REPLICA_ENABLED:true}
+    host: ${MYSQL_REPLICA_HOST:localhost}
+    port: ${MYSQL_REPLICA_PORT:3307}
+    database: ${MYSQL_REPLICA_DATABASE:smart_product_catalog}
+    username: ${MYSQL_REPLICA_USER:readonly_app}
+    password: ${MYSQL_REPLICA_PASSWORD:Readonly@123456}
+    max-lag-seconds: ${MYSQL_REPLICA_MAX_LAG_SECONDS:5}
   outbox:
     batch-size: ${SEARCH_OUTBOX_BATCH_SIZE:500}
 

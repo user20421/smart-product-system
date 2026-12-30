@@ -14,6 +14,7 @@ import com.smart.product.domain.BrandDomainService;
 import com.smart.product.domain.enums.BrandStatus;
 import com.smart.product.infrastructure.mapper.BrandMapper;
 import com.smart.product.infrastructure.po.BrandEntity;
+import com.smart.search.service.ReplicaCatalogQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,15 +28,18 @@ public class BrandService {
     private final BrandMapper brandMapper;
     private final BrandDomainService brandDomainService;
     private final PublicCatalogCacheService publicCatalogCacheService;
+    private final ReplicaCatalogQueryService replicaCatalogQueryService;
 
     public BrandService(
             BrandMapper brandMapper,
             BrandDomainService brandDomainService,
-            PublicCatalogCacheService publicCatalogCacheService
+            PublicCatalogCacheService publicCatalogCacheService,
+            ReplicaCatalogQueryService replicaCatalogQueryService
     ) {
         this.brandMapper = brandMapper;
         this.brandDomainService = brandDomainService;
         this.publicCatalogCacheService = publicCatalogCacheService;
+        this.replicaCatalogQueryService = replicaCatalogQueryService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -117,12 +121,14 @@ public class BrandService {
 
     @Transactional(readOnly = true)
     public List<BrandResponse> getEnabledBrands() {
-        return publicCatalogCacheService.brands(() -> brandMapper.selectList(
+        return publicCatalogCacheService.brands(() -> replicaCatalogQueryService.selectEnabledBrands()
+                .orElseGet(() -> brandMapper.selectList(
                         Wrappers.lambdaQuery(BrandEntity.class)
                                 .eq(BrandEntity::getStatus, BrandStatus.ENABLED)
                                 .orderByAsc(BrandEntity::getSort)
                                 .orderByAsc(BrandEntity::getId)
-                ).stream()
+                ))
+                .stream()
                 .map(BrandResponse::fromEntity)
                 .toList());
     }

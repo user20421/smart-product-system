@@ -65,7 +65,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(classes = CatalogServiceApplication.class)
-@TestPropertySource(properties = "search.backend=mysql")
+@TestPropertySource(properties = {"search.backend=mysql", "search.replica.enabled=false"})
 class PromotionIntegrationTest extends MySqlTestSupport {
 
     private static RedisTestResource redis;

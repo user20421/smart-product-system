@@ -32,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "spring.cloud.sentinel.enabled=true",
         "spring.cloud.sentinel.transport.dashboard=127.0.0.1:1",
-        "search.backend=mysql"
+        "search.backend=mysql",
+        "search.replica.enabled=false"
 })
 class CatalogSentinelIntegrationTest extends MySqlTestSupport {
 

@@ -41,6 +41,7 @@
         <logstash-encoder.version>8.1</logstash-encoder.version>
         <skywalking.version>9.8.0</skywalking.version>
         <spring-ai.version>1.1.2</spring-ai.version>
+        <redisson.version>4.9.0</redisson.version>
     </properties>
 
     <dependencyManagement>

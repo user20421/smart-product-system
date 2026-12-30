@@ -3,7 +3,7 @@
 ## 当前状态
 
 - `user-service`：统一管理后台用户、普通会员、登录鉴权和收货地址，端口 `8082`。
-- `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，默认均为 `elasticsearch`，可显式设置 `SEARCH_BACKEND=mysql`；ES 模式通过 RabbitMQ 同步搜索索引，Outbox 默认每批 500 条。每 30 分钟统一选择 3 个 SPU，全部 SKU 打 7 折，活动接口为 `/api/open/promotions/current`。
+- `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，默认均为 `elasticsearch`，可显式设置 `SEARCH_BACKEND=mysql`；MySQL 模式的公开商品搜索、分类树和品牌列表优先读取从库，异常或延迟超过 5 秒回退主库；ES 模式通过 RabbitMQ 同步搜索索引，Outbox 默认每批 500 条。每 30 分钟统一选择 3 个 SPU，全部 SKU 打 7 折，活动接口为 `/api/open/promotions/current`。
 - `order-service`：统一管理购物车、订单、模拟支付、超时取消、发货、确认收货和售后，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。系统自动生成智能物流与唯一运单号，会员可按商品和数量申请整单或部分退款，管理员按整份申请审批。
 - `inventory-service`：独立负责库存预占、释放、支付后扣减和售后按量回补，端口 `8083`；库存流水与售后单号保证回补幂等，累计回补不超过原扣减数量。
 - `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
@@ -14,7 +14,7 @@
 - 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
 - 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
 - Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；MySQL 模式直接查询最新商品数据，不生成搜索事件。
-- 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、互斥锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
+- 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、Redisson 自动续期锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
 - Sentinel：Dashboard 监听本机 `8858`，规则通过 Nacos `SENTINEL_GROUP` 持久化；登录与注册接口默认限流 `5 QPS`，库存服务按异常比例熔断。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
 - 安全：生产跨域地址通过 `FRONTEND_ORIGINS` 配置，Gateway 增加安全响应头，内部接口禁止外部访问；生产 Feign 请求日志关闭，本地 Sentinel Actuator 仅用于调试。
@@ -45,7 +45,7 @@
 
 ## 恢复开发
 
-1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL、Redis、RabbitMQ、Nacos 和 Elasticsearch，不启动 MinIO、SkyWalking 和 Sentinel；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
+1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL 主库与从库、Redis、RabbitMQ、Nacos 和 Elasticsearch，不启动 MinIO、SkyWalking 和 Sentinel；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
 2. 直接使用 `java -jar <可执行JAR路径>` 启动六个业务服务，例如 `java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。商品服务默认使用 Elasticsearch 搜索，设置 `SEARCH_BACKEND=mysql` 时切换为 MySQL；也可执行 `bash deploy/search/start-catalog.sh`，由脚本根据 `SEARCH_BACKEND` 自动启停 ES，设置 `SEARCH_BACKEND=elasticsearch` 时启用 ES。
 3. 需要 SkyWalking 时，执行 `docker compose --profile observability up -d skywalking-oap skywalking-ui`，再执行 `bash deploy/skywalking/prepare-agent.sh` 准备 Agent `9.8.0`，使用 `bash deploy/skywalking/start-with-agent.sh <服务名> <可执行JAR路径>` 启动需要追踪的服务。
 4. 在前端目录执行 `npm run dev`。
@@ -93,6 +93,7 @@ python deploy/dev-data/rebuild.py cleanup
 - 日常优化统一使用只读接口 `GET /api/open/products/search/cursor?pageSize=10`，先以 10 个虚拟用户各请求 20 次热身，再以 **40 个虚拟用户各请求 50 次，共 2000 次请求/轮**。优化前后保持接口、用户数和请求数一致，并记录吞吐量、平均响应、P95、错误率和本机负载。
 - 2026-12-30 分档实测结果：20/1000 用户与请求数为 380.68 req/s、30/1500 为 419.77 req/s、50/2500 为 672.85 req/s、80/4000 为 622.51 req/s、100/5000 为 800.14 req/s、150/7500 为 807.41 req/s，各档错误率均为 0%。150 用户平均响应升至 175.04ms、P95 为 203.81ms，已出现吞吐平台与延迟增长。
 - 50 用户连续三轮错误率均为 0%，吞吐量为 672.85、757.63、861.49 req/s，P95 为 98.72、75.41、77.14ms。后续 40 用户三轮对比错误率同样为 0%，吞吐量为 889.22、912.83、882.92 req/s，P95 降至 49.68、50.26、57.93ms，因此将 40 用户调整为日常基准。50 及更高档位仅用于探索瓶颈，错误率超过 1%、P95 超过 3000ms 或本机明显卡顿时停止升档。
+- 2026-12-31 MySQL 主从只读路径实测三轮错误率均为 0%，吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms。该结果包含从库复制状态检查、从库页查询以及主库完整商品载荷加载，不与此前 ES 路径数据直接等价比较。
 
 ## 分页设计
 
@@ -105,10 +106,72 @@ python deploy/dev-data/rebuild.py cleanup
 
 ## Redis 与降级
 
-- 本地 Redis 配置 `maxmemory=64mb`、`maxmemory-policy=allkeys-lru`，容器上限 192MB；AOF 持久化保持开启。重点监控 `used_memory`、`evicted_keys` 和缓存命中率，频繁淘汰时再评估升到 128MB。
+- 本地 Redis 配置 `maxmemory=64mb`、`maxmemory-policy=noeviction`，容器上限 192MB；AOF 持久化保持开启。禁止淘汰会话和分布式锁；内存满时缓存写入失败并回源，登录等受保护操作明确失败。重点监控 `used_memory` 和拒绝写入错误，容量不足时评估升到 128MB；生产环境可将缓存与会话、锁拆分。
 - AI 对话历史和指代上下文使用 30 分钟 TTL，待确认操作使用 Redis Hash 与 Lua CAS，确认、取消、过期、替换和退出登录均按状态流转；终态记录保留 1 小时。Redis 故障后需要重新生成确认预览，不直接执行写操作。
-- 分类和品牌公共缓存使用 30 分钟加随机 TTL，后台修改在事务提交后失效。抢购缓存继续使用短 TTL、抖动和互斥锁，且只加载 3 个候选活动商品，避免万级数据下全量加载。
-- Redis 故障时公共数据与抢购查询回源 MySQL，Sentinel 资源 `catalog:mysql:public`、`catalog:mysql:promotion` 限制回源流量，已验证阈值触发、HTTP 429、Nacos 动态规则和恢复。认证、锁和关键写操作继续由数据库约束与状态校验兜底。
+- 分类和品牌公共缓存使用 30 分钟加随机 TTL，后台修改在事务提交后失效；删除失败每 5 秒重试，商品服务启动时也会清理旧缓存，防止 Redis 恢复后长期读取失效内容。抢购缓存继续使用短 TTL、抖动和互斥锁，且只加载 3 个候选活动商品。
+- Redis 故障时公共数据与抢购查询回源 MySQL。每个商品服务实例通过本地信号量限制每类回源最多 32 个并发、最多等待 200ms，可设置 `CATALOG_READ_MAX_CONCURRENT` 和 `CATALOG_READ_ACQUIRE_TIMEOUT_MS`；Sentinel 资源 `catalog:mysql:public`、`catalog:mysql:promotion` 继续提供分布式规则和限流，已验证阈值触发、HTTP 429、Nacos 动态规则和恢复。
+- 认证保持失败关闭：Gateway 的会话存储异常返回 `503 AUTH_SERVICE_UNAVAILABLE`，其他未处理的数据访问异常返回 `503 DATA_ACCESS_UNAVAILABLE`，不会仅凭 JWT 绕过会话校验。Redis 故障期间登录、退出及受保护业务可能不可用，未撤销会话保留到原 TTL。
+- `PromotionCacheRedisFailureIntegrationTest` 使用独立 Redis 容器实际停止并重启服务，验证锁丢失后另一客户端可获得同一把锁，同时原缓存加载仍正确返回。Redisson 续期失败不会自动中断业务方法，订单状态、支付幂等、库存约束、Outbox 与 ES 外部版本继续保证最终结果。
+
+## MySQL 主从、备份与人工切换
+
+- 主库 `localhost:3306` 负责所有写入及订单、库存、支付、售后等强一致查询；从库 `localhost:3307` 只承担 MySQL 模式下的商品搜索、分类树和品牌列表。商品完整详情及 SKU 数据仍从主库加载。
+- 只读连接池使用 `readonly_app`，只允许查询商品库及查看复制状态。每次从库查询前检查 `Replica_IO_Running`、`Replica_SQL_Running` 和 MySQL 8.4 的 `Seconds_Behind_Source`；任一线程异常、延迟大于 `MYSQL_REPLICA_MAX_LAG_SECONDS`（默认 5 秒）或查询失败时回退主库。可设置 `MYSQL_REPLICA_ENABLED=false` 完全关闭从库尝试并直接使用主库。
+- 从库启用 `read_only` 和 `super_read_only`，防止误写；Hikari 只读连接池初始化失败不阻止商品服务启动，容器编排也不强制等待从库健康。
+- 主库写入通过 ROW 格式 binlog 同步到从库。该机制提供读扩展、备份和人工恢复基础，不替代数据库事务、幂等、唯一约束及定期对账。
+
+### 复制检查与故障演练
+
+```bash
+docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW REPLICA STATUS\G"
+docker compose stop mysql-replica
+curl -fsS "http://127.0.0.1:8080/api/open/products/search?keyword=%E5%8D%8E%E4%B8%BA&pageNum=1&pageSize=3"
+curl -fsS "http://127.0.0.1:8080/api/open/categories/tree"
+curl -fsS "http://127.0.0.1:8080/api/open/brands"
+docker compose up -d mysql-replica
+```
+
+执行前设置本机 `MYSQL_ROOT_PASSWORD`。停止从库后三个接口应继续返回成功；恢复后再次检查复制状态，要求两个线程均为 `Yes`、`Last_IO_Error` 和 `Last_SQL_Error` 为空，并确认延迟恢复到可接受范围。日志出现 `fallback to primary` 表示已回退，出现 `replica recovered` 表示已恢复从库查询。
+
+### 备份与恢复验证
+
+在 Git Bash 中执行，备份目录已被 Git 忽略：
+
+```bash
+mkdir -p deploy/mysql/replica-init
+docker exec smart-product-mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --source-data=2 --set-gtid-purged=OFF --routines --events --triggers --databases smart_product_catalog smart_product_system smart_product_inventory smart_product_order' > deploy/mysql/replica-init/backup.sql
+```
+
+备份保留导出时的 binlog 文件和位点，供新从库接续复制。恢复只能导入新建的空实例，不能在现有业务主库上执行：
+
+```bash
+docker exec -i <空MySQL容器名> mysql -uroot -p"<root密码>" < deploy/mysql/replica-init/backup.sql
+docker exec <空MySQL容器名> mysql -uroot -p"<root密码>" -e "SELECT COUNT(*) FROM smart_product_catalog.product_spu; SELECT COUNT(*) FROM smart_product_order.order_info;"
+```
+
+核对表数量、关键业务记录和备份日志，并确认业务账号、复制账号及权限在新实例上存在。已在本机临时空容器实际恢复备份并核对商品、订单数量，验证容器随后删除。
+
+### 主库故障的人工切换
+
+1. 记录故障时间、主从 binlog 文件与位点、复制错误和业务日志。停止六个应用的写入入口；容器部署可停止 `gateway`、`ai-service`、`order-service`、`inventory-service`、`catalog-service` 和 `user-service`，本地进程则逐个停止。
+2. 在主库仍可访问时执行 `SHOW BINARY LOG STATUS`，与从库 `SHOW REPLICA STATUS` 的 `Relay_Source_Log_File`、`Exec_Source_Log_Pos` 对照。只有确认从库已应用全部已提交数据后才能提升；无法追平时先评估缺失 binlog，不能强行当作无数据丢失。
+3. 在待提升的从库执行以下命令，并保留输出：
+
+```bash
+docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "STOP REPLICA; SET GLOBAL super_read_only=OFF; SET GLOBAL read_only=OFF;"
+```
+
+4. 将六个应用的 `MYSQL_HOST`、`MYSQL_PORT` 指向新主库，核验业务账号权限后重启。此时不要让旧主库继续接收写入，避免双主误写。
+5. 原主库修复后清空其不一致数据，以新主库备份重新建立从库，不能直接启动旧复制链路。新从库使用备份中的位点执行 `CHANGE REPLICATION SOURCE TO`，并保留 `GET_SOURCE_PUBLIC_KEY=1` 以支持本地 `caching_sha2_password` 认证。
+6. 将商品服务的 `MYSQL_REPLICA_HOST` 指向新从库，恢复应用，复核搜索、下单、支付、取消、退款和库存对账。没有可用新从库前设置 `MYSQL_REPLICA_ENABLED=false`，由新主库承担全部查询；新从库就绪后再开启。
+7. 自动主库选举和切换暂未引入；人工切换必须保留位点、命令输出和应用日志，以便定位并修复一致性问题。
+
+### Redisson 锁边界
+
+- 使用官方 `redisson-spring-boot-starter 4.9.0`，匹配 Spring Boot 3.5 的 `redisson-spring-data-35`，复用各服务现有 `spring.data.redis` 配置。
+- 抢购缓存重建使用 `tryLock(2, TimeUnit.SECONDS)`，不指定固定租期，由 Redisson watchdog 自动续期；获锁后再次读取缓存，避免等待线程重复重建，最终仅由持锁线程解锁。Redis 故障时按原降级策略回源 MySQL。
+- 商品 Outbox、订单超时取消和支付恢复使用 `tryLock(0, TimeUnit.SECONDS)` 实现多实例互斥；拿不到锁或锁服务异常时跳过本轮，下个调度周期重试。
+- 分布式锁只减少重复执行，订单状态 CAS、库存行锁与条件更新、消息幂等和数据库事务仍是正确性的最终保障。
 
 ## 配置边界与 Nacos 发布
 
@@ -140,7 +203,7 @@ python deploy/nacos/publish.py --profile prod
 - `prod` 使用独立的正式数据库；直接复用含本地种子迁移记录的 `local` 数据库会导致 Flyway 校验失败。
 - Nacos 使用 `NACOS_SERVER_ADDR` 和 `NACOS_DISCOVERY_IP`；业务数据库使用 `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER` 和 `MYSQL_PASSWORD`。
 - 商品与订单服务配置 RabbitMQ；商品服务配置 `SEARCH_BACKEND=elasticsearch`、`ELASTICSEARCH_URI` 和全部 `STORAGE_*` 项，并通过 `docker compose --profile search up -d elasticsearch` 启动 ES。图片默认使用 `STORAGE_TYPE=local` 和 `STORAGE_LOCAL_DIR`，MinIO 模式再配置连接地址及凭据。
-- 商品、用户和 Gateway 配置 `REDIS_HOST`、`REDIS_PASSWORD`；用户与 Gateway 配置 `JWT_SECRET`；四个业务服务配置 `INTERNAL_SERVICE_TOKEN`。
+- 商品、订单、用户和 Gateway 配置 `REDIS_HOST`、`REDIS_PASSWORD`；用户与 Gateway 配置 `JWT_SECRET`；四个业务服务配置 `INTERNAL_SERVICE_TOKEN`。
 - `SERVER_ADDRESS`、`SERVER_PORT`、`FRONTEND_ORIGINS`、`SENTINEL_DASHBOARD`、`SENTINEL_CLIENT_IP`、`SENTINEL_TRANSPORT_PORT`、`PROMOTION_SELECTION_SEED` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 按部署环境设置，生产日志为带 TraceId 的 JSON；生产 Sentinel 客户端默认启用，可用 `SENTINEL_ENABLED=false` 关闭。
 
 ## 集成测试资源

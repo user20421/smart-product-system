@@ -45,6 +45,8 @@ services:
       - --server-id=2
       - --log-bin=mysql-bin
       - --binlog-format=ROW
+      - --read-only=ON
+      - --super-read-only=ON
     ports:
       - "127.0.0.1:3307:3306"
     volumes:
@@ -72,7 +74,7 @@ services:
       - --maxmemory
       - 64mb
       - --maxmemory-policy
-      - allkeys-lru
+      - noeviction
       - --requirepass
       - ${REDIS_PASSWORD:-Redis@123456}
     ports:

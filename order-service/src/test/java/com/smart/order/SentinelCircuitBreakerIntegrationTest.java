@@ -49,6 +49,10 @@ class SentinelCircuitBreakerIntegrationTest extends MySqlTestSupport {
         registry.add("spring.rabbitmq.username", () -> TestResources.rabbitMq().username());
         registry.add("spring.rabbitmq.password", () -> TestResources.rabbitMq().password());
         registry.add("spring.rabbitmq.virtual-host", () -> TestResources.rabbitMq().virtualHost());
+        registry.add("spring.data.redis.host", () -> TestResources.redis().host());
+        registry.add("spring.data.redis.port", () -> TestResources.redis().port());
+        registry.add("spring.data.redis.password", () -> TestResources.redis().password());
+        registry.add("spring.data.redis.database", () -> TestResources.redis().database());
         registry.add("spring.cloud.openfeign.client.config.inventory-service.url", INVENTORY_STUB::getUrl);
         registry.add("spring.cloud.sentinel.transport.port", TestResources::availablePort);
         registry.add("spring.cloud.nacos.config.server-addr", nacos::serverAddr);

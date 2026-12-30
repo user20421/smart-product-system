@@ -4,11 +4,14 @@ import com.smart.product.infrastructure.mapper.ProductOutboxMapper;
 import com.smart.product.infrastructure.po.ProductOutboxEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -17,19 +20,28 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ProductOutboxPublisherTest {
 
     private ProductOutboxMapper mapper;
     private RabbitTemplate rabbitTemplate;
+    private RedissonClient redissonClient;
+    private RLock lock;
     private ProductOutboxPublisher publisher;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws InterruptedException {
         mapper = mock(ProductOutboxMapper.class);
         rabbitTemplate = mock(RabbitTemplate.class);
-        publisher = new ProductOutboxPublisher(mapper, rabbitTemplate);
+        redissonClient = mock(RedissonClient.class);
+        lock = mock(RLock.class);
+        when(redissonClient.getLock("catalog:product-outbox:lock")).thenReturn(lock);
+        when(lock.tryLock(0, TimeUnit.SECONDS)).thenReturn(true);
+        when(lock.isHeldByCurrentThread()).thenReturn(true);
+        publisher = new ProductOutboxPublisher(mapper, rabbitTemplate, redissonClient);
     }
 
     @Test
@@ -46,6 +58,7 @@ class ProductOutboxPublisherTest {
 
         assertEquals("PUBLISHED", event.getStatus());
         assertNotNull(event.getPublishedAt());
+        verify(lock).unlock();
     }
 
     @Test
@@ -63,6 +76,16 @@ class ProductOutboxPublisherTest {
         assertEquals("RETRY", event.getStatus());
         assertEquals(1, event.getRetryCount());
         assertNull(event.getPublishedAt());
+        verify(lock).unlock();
+    }
+
+    @Test
+    void shouldSkipWhenAnotherInstanceHoldsLock() throws InterruptedException {
+        when(lock.tryLock(0, TimeUnit.SECONDS)).thenReturn(false);
+
+        publisher.publishPending();
+
+        verifyNoInteractions(mapper);
     }
 
     private ProductOutboxEntity event() {

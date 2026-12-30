@@ -34,17 +34,20 @@ public class MySqlProductSearchService implements ProductSearchService {
     private final ProductSkuMapper productSkuMapper;
     private final ProductPayloadFactory productPayloadFactory;
     private final ProductSearchCountService productSearchCountService;
+    private final ReplicaCatalogQueryService replicaCatalogQueryService;
 
     public MySqlProductSearchService(
             ProductSpuMapper productSpuMapper,
             ProductSkuMapper productSkuMapper,
             ProductPayloadFactory productPayloadFactory,
-            ProductSearchCountService productSearchCountService
+            ProductSearchCountService productSearchCountService,
+            ReplicaCatalogQueryService replicaCatalogQueryService
     ) {
         this.productSpuMapper = productSpuMapper;
         this.productSkuMapper = productSkuMapper;
         this.productPayloadFactory = productPayloadFactory;
         this.productSearchCountService = productSearchCountService;
+        this.replicaCatalogQueryService = replicaCatalogQueryService;
     }
 
     @Override
@@ -75,10 +78,13 @@ public class MySqlProductSearchService implements ProductSearchService {
                 null,
                 null
         );
-        long total = productSearchCountService.count(query, () -> productSpuMapper.countStorefront(query));
+        long total = replicaCatalogQueryService.countStorefront(query)
+                .orElseGet(() -> productSearchCountService.count(query, () -> productSpuMapper.countStorefront(query)));
+        List<ProductSpuEntity> entities = replicaCatalogQueryService.selectStorefrontPage(query)
+                .orElseGet(() -> productSpuMapper.selectStorefrontPage(query));
         List<ProductSearchResponse> records = total == 0
                 ? List.of()
-                : productPayloadFactory.getProducts(productSpuMapper.selectStorefrontPage(query)).stream()
+                : productPayloadFactory.getProducts(entities).stream()
                         .map(ProductSearchResponse::fromPayload)
                         .toList();
         long pages = pageSize == 0 ? 0 : (total + pageSize - 1) / pageSize;
@@ -127,7 +133,8 @@ public class MySqlProductSearchService implements ProductSearchService {
                 cursor == null ? null : cursor.sortValue(),
                 cursor == null ? null : cursor.id()
         );
-        List<ProductSpuEntity> entities = productSpuMapper.selectStorefrontPage(query);
+        List<ProductSpuEntity> entities = replicaCatalogQueryService.selectStorefrontPage(query)
+                .orElseGet(() -> productSpuMapper.selectStorefrontPage(query));
         boolean hasMore = entities.size() > pageSize;
         List<ProductSpuEntity> pageEntities = hasMore ? entities.subList(0, (int) pageSize) : entities;
         List<ProductSearchResponse> records = productPayloadFactory.getProducts(pageEntities).stream()

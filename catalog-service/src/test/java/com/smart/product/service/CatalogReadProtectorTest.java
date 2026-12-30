@@ -7,13 +7,21 @@ import com.smart.common.exception.BusinessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CatalogReadProtectorTest {
 
@@ -48,5 +56,35 @@ class CatalogReadProtectorTest {
         assertEquals(1, loads.get());
         FlowRuleManager.loadRules(List.of());
         assertDoesNotThrow(() -> protector.execute(resource, () -> "recovered"));
+    }
+
+    @Test
+    void shouldLimitConcurrentReadsWithoutSentinelRules() throws Exception {
+        ReflectionTestUtils.setField(protector, "maxConcurrent", 1);
+        ReflectionTestUtils.setField(protector, "acquireTimeoutMs", 0L);
+        String resource = "catalog:test:concurrency";
+        CountDownLatch entered = new CountDownLatch(1);
+        CompletableFuture<String> release = new CompletableFuture<>();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<String> first = executor.submit(() -> protector.execute(resource, () -> {
+                entered.countDown();
+                return release.join();
+            }));
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+
+            BusinessException blocked = assertThrows(
+                    BusinessException.class,
+                    () -> protector.execute(resource, () -> "second")
+            );
+            assertEquals("CATALOG_READ_BUSY", blocked.getCode());
+
+            release.complete("first");
+            assertEquals("first", first.get(5, TimeUnit.SECONDS));
+            assertEquals("after", protector.execute(resource, () -> "after"));
+        } finally {
+            release.complete("interrupted");
+            executor.shutdownNow();
+        }
     }
 }
