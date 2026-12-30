@@ -100,11 +100,12 @@ services:
       SEARCH_BACKEND: ${SEARCH_BACKEND:-mysql}
       ELASTICSEARCH_URI: http://elasticsearch:9200
       STORAGE_ENABLED: "true"
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_ACCESS_KEY: ${MINIO_ROOT_USER:-minio_admin}
-      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-Minio@123456}
+      STORAGE_TYPE: local
+      STORAGE_LOCAL_DIR: /app/storage
       STORAGE_BUCKET: smart-product-images
-      STORAGE_PUBLIC_BASE_URL: http://127.0.0.1:9000/smart-product-images
+      STORAGE_PUBLIC_BASE_URL: /api/open/files
+    volumes:
+      - ${LOCAL_STORAGE_DIR:-D:/code/javaproject/smart-product-data/storage}:/app/storage
     depends_on:
       mysql:
         condition: service_healthy
@@ -113,8 +114,6 @@ services:
       rabbitmq:
         condition: service_healthy
       nacos:
-        condition: service_healthy
-      minio:
         condition: service_healthy
       inventory-service:
         condition: service_healthy

@@ -73,7 +73,7 @@ spring:
         - id: catalog-search
           uri: lb://catalog-service
           predicates:
-            - Path=/api/open/products/**
+            - Path=/api/open/products/**,/api/open/files/**
         - id: order-service
           uri: lb://order-service
           predicates:

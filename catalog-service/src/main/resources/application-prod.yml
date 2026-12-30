@@ -38,12 +38,14 @@ search:
   backend: ${SEARCH_BACKEND:elasticsearch}
 
 storage:
+  type: ${STORAGE_TYPE:local}
   enabled: ${STORAGE_ENABLED:true}
   endpoint: ${STORAGE_ENDPOINT}
   access-key: ${STORAGE_ACCESS_KEY}
   secret-key: ${STORAGE_SECRET_KEY}
   bucket: ${STORAGE_BUCKET}
-  public-base-url: ${STORAGE_PUBLIC_BASE_URL}
+  public-base-url: ${STORAGE_PUBLIC_BASE_URL:/api/open/files}
+  local-directory: ${STORAGE_LOCAL_DIR}
 
 management:
   health:

@@ -20,12 +20,12 @@
 - 安全：生产跨域地址通过 `FRONTEND_ORIGINS` 配置，Gateway 增加安全响应头，内部接口禁止外部访问；生产 Feign 请求日志关闭，本地 Sentinel Actuator 仅用于调试。
 - 支付恢复：定时恢复超时处于 `PAYING` 的订单，使用稳定的恢复请求号幂等完成支付。
 - 内部安全：`/api/internal/**` 统一校验服务凭证，API 模块通过 Feign 拦截器自动携带；本地服务与 Nacos 注册地址默认使用 `127.0.0.1`。
-- 图片存储：商品和 SKU 图片通过 `catalog-service` 上传至 MinIO，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和持久化数据卷。本地容器及客户端默认启用，可通过 `STORAGE_ENABLED=false` 关闭客户端。
-- 生产配置：五个服务均提供 `application-prod.yml`，数据库、中间件地址和凭证通过环境变量注入，`prod` 不加载 `local` 种子数据。
+- 图片存储：默认通过 `catalog-service` 保存到本机持久化目录，支持 JPG、PNG、WebP，单张最大 5MB；使用真实图片校验、UUID 对象名和路径穿越防护，通过 `/api/open/files/**` 读取。默认目录为 `D:/code/javaproject/smart-product-data/storage`，MinIO 保留为可选实现，可通过 `STORAGE_ENABLED=false` 关闭客户端。
+- 生产配置：六个服务均提供 `application-prod.yml`，数据库、中间件地址和凭证通过环境变量注入，`prod` 不加载 `local` 种子数据。
 - 可观测性：使用 SkyWalking OAP/UI `10.4.0`、Java Agent `9.8.0` 和 Logstash Encoder `8.1`；本地日志包含 TID，生产日志输出带 TraceId 的 JSON，遥测数据保存到 Elasticsearch 的 `smart-product` 命名空间。SkyWalking 容器与 Agent 均为按需启用。
 - 自动化测试：后端全量 `clean verify` 覆盖 MySQL 与 ES 搜索、MQ 联动、游标分页、订单履约与售后、库存回补、活动统一选价与缓存并发、Redis 短期状态、Sentinel 和 Gateway；另有 MinIO 实际上传测试按需启用。前端 25 个 Playwright 测试覆盖商城与会员游标翻页、身份权限、后台导航、订单履约售后、抢购和会员 AI。
 - 前端 API 路径和页面代码保持兼容，后台管理、商城、会员中心、购物车、结算、订单和支付页面均可用。
-- 已验证商品及 SKU 图片上传、替换、商城显示、MinIO 重启后图片内容一致、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；发货、确认收货、整单/部分退款、重复审批、库存回补和真实 HTTP 履约售后闭环也已验证；临时测试数据已清理，现有会员及订单已保留。
+- 已验证商品及 SKU 图片上传、替换、商城显示、本地存储重启后图片内容一致、路径穿越拒绝、ES 故障重试、旧事件覆盖、路由不可用时重试、支付中断恢复、Feign 熔断及半开恢复；发货、确认收货、整单/部分退款、重复审批、库存回补和真实 HTTP 履约售后闭环也已验证；临时测试数据已清理，现有会员及订单已保留。
 - 抢购活动已通过真实 HTTP 完整链路验证：同窗口统一展示 3 个商品，活动价下单、支付、自动发货、确认收货、按实付价部分退款及重复审批均正确；验证数据已清理，库存已恢复。
 
 ## 工程原则
@@ -45,8 +45,8 @@
 
 ## 恢复开发
 
-1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL、Redis、RabbitMQ、Nacos 和 MinIO，不启动 SkyWalking、Sentinel 和 Elasticsearch；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
-2. 直接使用 `java -jar <可执行JAR路径>` 启动五个业务服务，例如 `java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。商品服务默认使用 MySQL 搜索；也可执行 `bash deploy/search/start-catalog.sh`，由脚本根据 `SEARCH_BACKEND` 自动启停 ES，设置 `SEARCH_BACKEND=elasticsearch` 时启用 ES。
+1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL、Redis、RabbitMQ 和 Nacos，不启动 MinIO、SkyWalking、Sentinel 和 Elasticsearch；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
+2. 直接使用 `java -jar <可执行JAR路径>` 启动六个业务服务，例如 `java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。商品服务默认使用 MySQL 搜索；也可执行 `bash deploy/search/start-catalog.sh`，由脚本根据 `SEARCH_BACKEND` 自动启停 ES，设置 `SEARCH_BACKEND=elasticsearch` 时启用 ES。
 3. 需要 SkyWalking 时，执行 `docker compose --profile observability up -d skywalking-oap skywalking-ui`，再执行 `bash deploy/skywalking/prepare-agent.sh` 准备 Agent `9.8.0`，使用 `bash deploy/skywalking/start-with-agent.sh <服务名> <可执行JAR路径>` 启动需要追踪的服务。
 4. 在前端目录执行 `npm run dev`。
 5. 后台入口：`http://127.0.0.1:5173/admin/login`，商城入口：`http://127.0.0.1:5173/storefront`。
@@ -55,8 +55,8 @@
 8. 订单支付时限默认 `PT15M`，可通过 `ORDER_PAYMENT_TIMEOUT` 调整，通过 `ORDER_EXPIRATION_SCAN_DELAY_MS` 调整数据库兜底扫描周期。
 9. 支付恢复默认扫描 1 分钟未更新的 `PAYING` 订单，可通过 `ORDER_PAYMENT_RECOVERY_STALE_AFTER` 和 `ORDER_PAYMENT_RECOVERY_SCAN_DELAY_MS` 调整。
 10. 内部服务凭证通过 `INTERNAL_SERVICE_TOKEN` 配置，监听地址通过 `SERVER_ADDRESS` 配置，Nacos 注册地址通过 `NACOS_DISCOVERY_IP` 配置。
-11. MinIO 默认随基础设施启动，商品服务默认设置 `STORAGE_ENABLED=true`。API 地址为 `http://127.0.0.1:9000`，控制台为 `http://127.0.0.1:9002`，本地账号为 `minio_admin / Minio@123456`，图片桶为 `smart-product-images`。需要停止图片功能时，同时停止 MinIO 并设置 `STORAGE_ENABLED=false`。
-12. 对象存储通过 `STORAGE_ENABLED`、`STORAGE_ENDPOINT`、`STORAGE_ACCESS_KEY`、`STORAGE_SECRET_KEY`、`STORAGE_BUCKET` 和 `STORAGE_PUBLIC_BASE_URL` 配置。
+11. 本地图片存储默认 `STORAGE_TYPE=local`、`STORAGE_ENABLED=true`、`STORAGE_LOCAL_DIR=D:/code/javaproject/smart-product-data/storage`、`STORAGE_PUBLIC_BASE_URL=/api/open/files`。MinIO 默认不启动，需要对象存储时设置 `STORAGE_TYPE=minio`，并执行 `docker compose --profile minio up -d minio`。需要停止图片功能时设置 `STORAGE_ENABLED=false`。
+12. 对象存储通过 `STORAGE_TYPE`、`STORAGE_LOCAL_DIR`、`STORAGE_ENABLED`、`STORAGE_ENDPOINT`、`STORAGE_ACCESS_KEY`、`STORAGE_SECRET_KEY`、`STORAGE_BUCKET` 和 `STORAGE_PUBLIC_BASE_URL` 配置。本地模式只需目录、开关、桶名和公开访问前缀，MinIO 模式使用其余连接配置。
 13. SkyWalking UI：`http://127.0.0.1:18088`，Agent 默认上报到 `127.0.0.1:11800`，可通过 `SW_AGENT_NAME` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 调整。
 14. 需要 Sentinel 时，执行 `docker compose --profile sentinel up -d sentinel`，并在启动 Gateway 和订单服务时设置 `SENTINEL_ENABLED=true`。Dashboard：`http://127.0.0.1:8858`，默认账号 `sentinel / sentinel`；规则文件位于 `deploy/sentinel/rules`，对应 Nacos 的 `SENTINEL_GROUP`。
 
@@ -64,10 +64,10 @@
 
 - 后端共用 `deploy/docker/backend.Dockerfile`，按模块传入可执行 JAR，使用 Java 21 和非 root 用户运行；Nacos 日志目录及权限已在镜像中配置。
 - 前端使用 `../smart-product-ui/deploy/docker/frontend.Dockerfile` 多阶段构建，Nginx 配置位于 `../smart-product-ui/deploy/nginx.conf`，支持 Vue 路由回退、静态资源缓存及 `/api` 反向代理。
-- 本机演练使用 `local` 配置，复用现有数据库和演示数据，容器间通过服务名连接。默认启动 MySQL、Redis、RabbitMQ、Nacos、MinIO、五个后端及前端，共 11 个容器；SkyWalking、Sentinel 和 Elasticsearch 不启动，应用设置 `STORAGE_ENABLED=true` 和 `SENTINEL_ENABLED=false`。Seata 已从编排中移除。
+- 本机演练使用 `local` 配置，复用现有数据库和演示数据，容器间通过服务名连接。默认启动 MySQL、Redis、RabbitMQ、Nacos、五个后端及前端，共 10 个容器；MinIO、SkyWalking、Sentinel 和 Elasticsearch 不启动，应用设置 `STORAGE_TYPE=local`、`STORAGE_ENABLED=true` 和 `SENTINEL_ENABLED=false`。Seata 已从编排中移除。
 - 修改 Java 代码后先在 PowerShell 执行 `./mvnw.cmd -DskipTests package` 生成可执行 JAR。
-- 启动指定基础设施：`docker compose up -d mysql redis rabbitmq nacos minio`。
-- 构建并启动全部应用：`docker compose -f compose.yaml -f compose.deploy.yaml up -d --build`。需要 ES 时，额外添加 `-f compose.search.yaml --profile search`，启用后共 12 个容器。
+- 启动指定基础设施：`docker compose up -d mysql redis rabbitmq nacos`。
+- 构建并启动全部应用：`docker compose -f compose.yaml -f compose.deploy.yaml up -d --build`。需要 ES 时，额外添加 `-f compose.search.yaml --profile search`，启用后共 11 个容器。
 - 查看状态：`docker compose -f compose.yaml -f compose.deploy.yaml ps`；查看单个容器日志：`docker logs --tail 100 <容器名>`。
 - 默认通过 DaoCloud 拉取 Java、Node 和 Nginx 基础镜像；可分别用 `BACKEND_BASE_IMAGE`、`NODE_BASE_IMAGE`、`NGINX_BASE_IMAGE` 改为其他镜像源，Dockerfile 中保留对应官方镜像的默认值。
 - 商城入口仍为 `http://127.0.0.1:5173/storefront`，Gateway 为 `http://127.0.0.1:8080`。已验证活动商品、ES 搜索、管理员登录以及普通会员注册和会员中心；演练会员为 `deploy_user / Deploy@123456`。
@@ -108,7 +108,7 @@ python deploy/dev-data/rebuild.py cleanup
 - 本地 Redis 配置 `maxmemory=64mb`、`maxmemory-policy=allkeys-lru`，容器上限 192MB；AOF 持久化保持开启。重点监控 `used_memory`、`evicted_keys` 和缓存命中率，频繁淘汰时再评估升到 128MB。
 - AI 对话历史和指代上下文使用 30 分钟 TTL，待确认操作使用 Redis Hash 与 Lua CAS，确认、取消、过期、替换和退出登录均按状态流转；终态记录保留 1 小时。Redis 故障后需要重新生成确认预览，不直接执行写操作。
 - 分类和品牌公共缓存使用 30 分钟加随机 TTL，后台修改在事务提交后失效。抢购缓存继续使用短 TTL、抖动和互斥锁，且只加载 3 个候选活动商品，避免万级数据下全量加载。
-- Redis 故障时公共数据与抢购查询回源 MySQL，Sentinel 资源 `catalog:mysql:public`、`catalog:mysql:promotion` 限制回源流量。认证、锁和关键写操作继续由数据库约束与状态校验兜底。
+- Redis 故障时公共数据与抢购查询回源 MySQL，Sentinel 资源 `catalog:mysql:public`、`catalog:mysql:promotion` 限制回源流量，已验证阈值触发、HTTP 429、Nacos 动态规则和恢复。认证、锁和关键写操作继续由数据库约束与状态校验兜底。
 
 ## 配置边界与 Nacos 发布
 
@@ -139,7 +139,7 @@ python deploy/nacos/publish.py --profile prod
 - 通过 `SPRING_PROFILES_ACTIVE=prod` 启用生产配置，服务凭证不再使用本地默认值。
 - `prod` 使用独立的正式数据库；直接复用含本地种子迁移记录的 `local` 数据库会导致 Flyway 校验失败。
 - Nacos 使用 `NACOS_SERVER_ADDR` 和 `NACOS_DISCOVERY_IP`；业务数据库使用 `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER` 和 `MYSQL_PASSWORD`。
-- 商品与订单服务配置 RabbitMQ；商品服务配置 `SEARCH_BACKEND=elasticsearch`、`ELASTICSEARCH_URI` 和全部 `STORAGE_*` 项，并通过 `docker compose --profile search up -d elasticsearch` 启动 ES。
+- 商品与订单服务配置 RabbitMQ；商品服务配置 `SEARCH_BACKEND=elasticsearch`、`ELASTICSEARCH_URI` 和全部 `STORAGE_*` 项，并通过 `docker compose --profile search up -d elasticsearch` 启动 ES。图片默认使用 `STORAGE_TYPE=local` 和 `STORAGE_LOCAL_DIR`，MinIO 模式再配置连接地址及凭据。
 - 商品、用户和 Gateway 配置 `REDIS_HOST`、`REDIS_PASSWORD`；用户与 Gateway 配置 `JWT_SECRET`；四个业务服务配置 `INTERNAL_SERVICE_TOKEN`。
 - `SERVER_ADDRESS`、`SERVER_PORT`、`FRONTEND_ORIGINS`、`SENTINEL_DASHBOARD`、`SENTINEL_CLIENT_IP`、`SENTINEL_TRANSPORT_PORT`、`PROMOTION_SELECTION_SEED` 和 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 按部署环境设置，生产日志为带 TraceId 的 JSON；生产 Sentinel 客户端默认启用，可用 `SENTINEL_ENABLED=false` 关闭。
 

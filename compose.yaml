@@ -131,6 +131,7 @@ services:
       start_period: 40s
 
   minio:
+    profiles: ["minio"]
     image: cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7
     container_name: smart-product-minio
     restart: unless-stopped

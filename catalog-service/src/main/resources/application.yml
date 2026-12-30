@@ -93,12 +93,14 @@ spring:
       max-request-size: 6MB
 
 storage:
+  type: ${STORAGE_TYPE:local}
   enabled: ${STORAGE_ENABLED:true}
   endpoint: ${STORAGE_ENDPOINT:http://127.0.0.1:9000}
   access-key: ${STORAGE_ACCESS_KEY:minio_admin}
   secret-key: ${STORAGE_SECRET_KEY:Minio@123456}
   bucket: ${STORAGE_BUCKET:smart-product-images}
-  public-base-url: ${STORAGE_PUBLIC_BASE_URL:http://127.0.0.1:9000/smart-product-images}
+  public-base-url: ${STORAGE_PUBLIC_BASE_URL:/api/open/files}
+  local-directory: ${STORAGE_LOCAL_DIR:D:/code/javaproject/smart-product-data/storage}
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml

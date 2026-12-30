@@ -3,18 +3,12 @@ package com.smart.product.service;
 import com.smart.common.exception.BusinessException;
 import com.smart.product.controller.admin.response.ImageUploadResponse;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import software.amazon.awssdk.core.exception.SdkException;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
-import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
-import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
-import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
@@ -27,46 +21,38 @@ public class ObjectStorageService {
 
     private static final long MAX_IMAGE_SIZE = 5L * 1024 * 1024;
 
-    private final S3Client s3Client;
+    private final StorageBackend storageBackend;
     private final String bucket;
     private final String publicBaseUrl;
     private final boolean enabled;
 
+    @Autowired
     public ObjectStorageService(
-            S3Client s3Client,
+            StorageBackend storageBackend,
             @Value("${storage.bucket}") String bucket,
             @Value("${storage.public-base-url}") String publicBaseUrl,
             @Value("${storage.enabled}") boolean enabled
     ) {
-        this.s3Client = s3Client;
+        this.storageBackend = storageBackend;
         this.bucket = bucket;
         this.publicBaseUrl = publicBaseUrl.replaceAll("/+$", "");
         this.enabled = enabled;
     }
 
+    public ObjectStorageService(
+            S3Client s3Client,
+            String bucket,
+            String publicBaseUrl,
+            boolean enabled
+    ) {
+        this(new S3StorageBackend(s3Client), bucket, publicBaseUrl, enabled);
+    }
+
     @PostConstruct
     public void initializeBucket() {
-        if (!enabled) {
-            return;
+        if (enabled) {
+            storageBackend.initialize(bucket);
         }
-        try {
-            s3Client.headBucket(HeadBucketRequest.builder().bucket(bucket).build());
-        } catch (NoSuchBucketException exception) {
-            s3Client.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
-        }
-        String policy = """
-                {
-                  "Version": "2012-10-17",
-                  "Statement": [{
-                    "Sid": "PublicReadGetObject",
-                    "Effect": "Allow",
-                    "Principal": "*",
-                    "Action": ["s3:GetObject"],
-                    "Resource": ["arn:aws:s3:::%s/*"]
-                  }]
-                }
-                """.formatted(bucket);
-        s3Client.putBucketPolicy(PutBucketPolicyRequest.builder().bucket(bucket).policy(policy).build());
     }
 
     public ImageUploadResponse uploadImage(MultipartFile file, Long spuId) {
@@ -88,17 +74,7 @@ public class ObjectStorageService {
         }
         ValidatedImage image = validateImage(content);
         String objectKey = "products/" + (spuId == null ? "draft" : spuId) + "/" + UUID.randomUUID() + "." + image.extension();
-        PutObjectRequest request = PutObjectRequest.builder()
-                .bucket(bucket)
-                .key(objectKey)
-                .contentType(image.contentType())
-                .contentLength((long) content.length)
-                .build();
-        try {
-            s3Client.putObject(request, RequestBody.fromBytes(content));
-        } catch (SdkException exception) {
-            throw new BusinessException("IMAGE_STORAGE_UNAVAILABLE", "图片存储暂时不可用", HttpStatus.SERVICE_UNAVAILABLE);
-        }
+        storageBackend.putObject(bucket, objectKey, content, image.contentType());
         return new ImageUploadResponse(
                 objectKey,
                 publicBaseUrl + "/" + objectKey,

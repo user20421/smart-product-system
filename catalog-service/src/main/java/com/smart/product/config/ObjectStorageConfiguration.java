@@ -1,6 +1,7 @@
 package com.smart.product.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -15,6 +16,7 @@ import java.net.URI;
 public class ObjectStorageConfiguration {
 
     @Bean
+    @ConditionalOnProperty(name = "storage.type", havingValue = "minio")
     public S3Client s3Client(
             @Value("${storage.endpoint}") String endpoint,
             @Value("${storage.access-key}") String accessKey,
