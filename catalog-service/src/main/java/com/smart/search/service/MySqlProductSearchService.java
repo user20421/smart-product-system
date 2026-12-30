@@ -33,15 +33,18 @@ public class MySqlProductSearchService implements ProductSearchService {
     private final ProductSpuMapper productSpuMapper;
     private final ProductSkuMapper productSkuMapper;
     private final ProductPayloadFactory productPayloadFactory;
+    private final ProductSearchCountService productSearchCountService;
 
     public MySqlProductSearchService(
             ProductSpuMapper productSpuMapper,
             ProductSkuMapper productSkuMapper,
-            ProductPayloadFactory productPayloadFactory
+            ProductPayloadFactory productPayloadFactory,
+            ProductSearchCountService productSearchCountService
     ) {
         this.productSpuMapper = productSpuMapper;
         this.productSkuMapper = productSkuMapper;
         this.productPayloadFactory = productPayloadFactory;
+        this.productSearchCountService = productSearchCountService;
     }
 
     @Override
@@ -72,7 +75,7 @@ public class MySqlProductSearchService implements ProductSearchService {
                 null,
                 null
         );
-        long total = productSpuMapper.countStorefront(query);
+        long total = productSearchCountService.count(query, () -> productSpuMapper.countStorefront(query));
         List<ProductSearchResponse> records = total == 0
                 ? List.of()
                 : productPayloadFactory.getProducts(productSpuMapper.selectStorefrontPage(query)).stream()

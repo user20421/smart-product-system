@@ -2,7 +2,6 @@ package com.smart.order.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.smart.common.api.PageResponse;
 import com.smart.common.api.PageWindow;
 import com.smart.common.exception.BusinessException;
@@ -252,22 +251,16 @@ public class AfterSaleService {
             AfterSaleStatus status,
             String orderNo
     ) {
-        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
+        long offset = PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         String normalizedOrderNo = orderNo == null ? null : orderNo.trim();
-        Page<AfterSaleEntity> page = afterSaleMapper.selectPage(
-                new Page<>(pageNum, pageSize),
-                Wrappers.lambdaQuery(AfterSaleEntity.class)
-                        .eq(status != null, AfterSaleEntity::getStatus, status)
-                        .like(normalizedOrderNo != null && !normalizedOrderNo.isBlank(), AfterSaleEntity::getOrderNo, normalizedOrderNo)
-                        .orderByDesc(AfterSaleEntity::getCreatedAt)
-                        .orderByDesc(AfterSaleEntity::getId)
-        );
+        List<AfterSaleEntity> records = afterSaleMapper.selectAdminPage(status, normalizedOrderNo, offset, pageSize);
+        long total = afterSaleMapper.countAdminPage(status, normalizedOrderNo);
         return new PageResponse<>(
-                page.getRecords().stream().map(this::toResponse).toList(),
-                page.getTotal(),
-                page.getCurrent(),
-                page.getSize(),
-                page.getPages()
+                records.stream().map(this::toResponse).toList(),
+                total,
+                pageNum,
+                pageSize,
+                (total + pageSize - 1) / pageSize
         );
     }
 

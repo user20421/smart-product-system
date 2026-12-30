@@ -3,13 +3,13 @@ package com.smart.product.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.smart.common.api.PageResponse;
 import com.smart.common.api.PageWindow;
 import com.smart.common.exception.BusinessException;
 import com.smart.product.controller.admin.request.ProductCreateRequest;
 import com.smart.product.controller.admin.request.ProductUpdateRequest;
 import com.smart.product.controller.admin.response.ProductResponse;
+import com.smart.product.domain.ProductAdminPageQuery;
 import com.smart.product.domain.ProductDomainService;
 import com.smart.product.domain.enums.ProductStatus;
 import com.smart.product.domain.enums.SkuStatus;
@@ -127,26 +127,14 @@ public class ProductService {
             Long brandId,
             ProductStatus status
     ) {
-        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
-        String normalizedKeyword = normalizeOptional(keyword);
-        LambdaQueryWrapper<ProductSpuEntity> query = Wrappers.lambdaQuery(ProductSpuEntity.class)
-                .and(normalizedKeyword != null, wrapper -> wrapper
-                        .like(ProductSpuEntity::getName, normalizedKeyword)
-                        .or()
-                        .like(ProductSpuEntity::getSpuNo, normalizedKeyword))
-                .eq(categoryId != null, ProductSpuEntity::getCategoryId, categoryId)
-                .eq(brandId != null, ProductSpuEntity::getBrandId, brandId)
-                .eq(status != null, ProductSpuEntity::getStatus, status)
-                .orderByDesc(ProductSpuEntity::getUpdatedAt)
-                .orderByDesc(ProductSpuEntity::getId);
-
-        Page<ProductSpuEntity> page = productSpuMapper.selectPage(new Page<>(pageNum, pageSize), query);
+        long offset = PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
+        ProductAdminPageQuery query = new ProductAdminPageQuery(
+                normalizeOptional(keyword), categoryId, brandId, status, offset, pageSize
+        );
+        List<ProductSpuEntity> records = productSpuMapper.selectAdminPage(query);
+        long total = productSpuMapper.countAdminPage(query);
         return new PageResponse<>(
-                toResponses(page.getRecords()),
-                page.getTotal(),
-                page.getCurrent(),
-                page.getSize(),
-                page.getPages()
+                toResponses(records), total, pageNum, pageSize, (total + pageSize - 1) / pageSize
         );
     }
 

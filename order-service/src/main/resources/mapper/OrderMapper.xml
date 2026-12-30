@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.smart.order.infrastructure.mapper.OrderMapper">
+    <sql id="memberFilters">
+        o.member_id = #{memberId}
+        AND o.deleted = 0
+        <if test="status != null">
+            AND o.status = #{status}
+        </if>
+    </sql>
+
+    <sql id="adminFilters">
+        o.deleted = 0
+        <if test="status != null">
+            AND o.status = #{status}
+        </if>
+        <if test="orderNo != null and orderNo != ''">
+            AND o.order_no LIKE CONCAT('%', #{orderNo}, '%')
+        </if>
+    </sql>
+
+    <select id="selectMemberPage" resultType="com.smart.order.infrastructure.po.OrderEntity">
+        SELECT o.*
+        FROM order_info o
+        JOIN (
+            SELECT o.id
+            FROM order_info o
+            <where>
+                <include refid="memberFilters"/>
+            </where>
+            ORDER BY o.created_at DESC, o.id DESC
+            LIMIT #{offset}, #{limit}
+        ) page_ids ON page_ids.id = o.id
+        ORDER BY o.created_at DESC, o.id DESC
+    </select>
+
+    <select id="countMemberPage" resultType="long">
+        SELECT COUNT(*)
+        FROM order_info o
+        <where>
+            <include refid="memberFilters"/>
+        </where>
+    </select>
+
+    <select id="selectAdminPage" resultType="com.smart.order.infrastructure.po.OrderEntity">
+        SELECT o.*
+        FROM order_info o
+        JOIN (
+            SELECT o.id
+            FROM order_info o
+            <where>
+                <include refid="adminFilters"/>
+            </where>
+            ORDER BY o.created_at DESC, o.id DESC
+            LIMIT #{offset}, #{limit}
+        ) page_ids ON page_ids.id = o.id
+        ORDER BY o.created_at DESC, o.id DESC
+    </select>
+
+    <select id="countAdminPage" resultType="long">
+        SELECT COUNT(*)
+        FROM order_info o
+        <where>
+            <include refid="adminFilters"/>
+        </where>
+    </select>
+</mapper>

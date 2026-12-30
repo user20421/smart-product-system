@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.util.List;
+
 public interface InventoryStockMapper extends BaseMapper<InventoryStockEntity> {
 
     @Select("""
@@ -122,4 +124,13 @@ public interface InventoryStockMapper extends BaseMapper<InventoryStockEntity> {
             @Param("quantity") Long quantity,
             @Param("memberId") Long memberId
     );
+
+    List<InventoryStockEntity> selectStockPage(
+            @Param("warehouseId") Long warehouseId,
+            @Param("skuId") Long skuId,
+            @Param("offset") long offset,
+            @Param("limit") long limit
+    );
+
+    long countStockPage(@Param("warehouseId") Long warehouseId, @Param("skuId") Long skuId);
 }

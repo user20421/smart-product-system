@@ -63,17 +63,62 @@
     <select id="selectStorefrontPage" resultType="com.smart.product.infrastructure.po.ProductSpuEntity">
         SELECT spu.*
         FROM product_spu spu
-        <where>
-            <include refid="storefrontFilters"/>
-            <if test="query.cursorUpdatedAt != null">
-                AND (
-                    spu.updated_at &lt; #{query.cursorUpdatedAt}
-                    OR (spu.updated_at = #{query.cursorUpdatedAt} AND spu.id &lt; #{query.cursorId})
-                )
-            </if>
-        </where>
+        JOIN (
+            SELECT spu.id
+            FROM product_spu spu
+            <where>
+                <include refid="storefrontFilters"/>
+                <if test="query.cursorUpdatedAt != null">
+                    AND (
+                        spu.updated_at &lt; #{query.cursorUpdatedAt}
+                        OR (spu.updated_at = #{query.cursorUpdatedAt} AND spu.id &lt; #{query.cursorId})
+                    )
+                </if>
+            </where>
+            ORDER BY spu.updated_at DESC, spu.id DESC
+            LIMIT #{query.offset}, #{query.limit}
+        ) page_ids ON page_ids.id = spu.id
         ORDER BY spu.updated_at DESC, spu.id DESC
-        LIMIT #{query.offset}, #{query.limit}
+    </select>
+
+    <sql id="adminFilters">
+        spu.deleted = 0
+        <if test="query.keyword != null and query.keyword != ''">
+            AND (spu.name LIKE CONCAT('%', #{query.keyword}, '%')
+                OR spu.spu_no LIKE CONCAT('%', #{query.keyword}, '%'))
+        </if>
+        <if test="query.categoryId != null">
+            AND spu.category_id = #{query.categoryId}
+        </if>
+        <if test="query.brandId != null">
+            AND spu.brand_id = #{query.brandId}
+        </if>
+        <if test="query.status != null">
+            AND spu.status = #{query.status}
+        </if>
+    </sql>
+
+    <select id="selectAdminPage" resultType="com.smart.product.infrastructure.po.ProductSpuEntity">
+        SELECT spu.*
+        FROM product_spu spu
+        JOIN (
+            SELECT spu.id
+            FROM product_spu spu
+            <where>
+                <include refid="adminFilters"/>
+            </where>
+            ORDER BY spu.updated_at DESC, spu.id DESC
+            LIMIT #{query.offset}, #{query.limit}
+        ) page_ids ON page_ids.id = spu.id
+        ORDER BY spu.updated_at DESC, spu.id DESC
+    </select>
+
+    <select id="countAdminPage" resultType="long">
+        SELECT COUNT(*)
+        FROM product_spu spu
+        <where>
+            <include refid="adminFilters"/>
+        </where>
     </select>
 
     <select id="selectPromotionCandidates" resultType="com.smart.product.infrastructure.po.ProductSpuEntity">

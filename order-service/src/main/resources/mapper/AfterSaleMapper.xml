@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.smart.order.infrastructure.mapper.AfterSaleMapper">
+    <sql id="adminFilters">
+        a.deleted = 0
+        <if test="status != null">
+            AND a.status = #{status}
+        </if>
+        <if test="orderNo != null and orderNo != ''">
+            AND a.order_no LIKE CONCAT('%', #{orderNo}, '%')
+        </if>
+    </sql>
+
+    <select id="selectAdminPage" resultType="com.smart.order.infrastructure.po.AfterSaleEntity">
+        SELECT a.*
+        FROM after_sale a
+        JOIN (
+            SELECT a.id
+            FROM after_sale a
+            <where>
+                <include refid="adminFilters"/>
+            </where>
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT #{offset}, #{limit}
+        ) page_ids ON page_ids.id = a.id
+        ORDER BY a.created_at DESC, a.id DESC
+    </select>
+
+    <select id="countAdminPage" resultType="long">
+        SELECT COUNT(*)
+        FROM after_sale a
+        <where>
+            <include refid="adminFilters"/>
+        </where>
+    </select>
+</mapper>

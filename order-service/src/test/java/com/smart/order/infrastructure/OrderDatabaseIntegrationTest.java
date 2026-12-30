@@ -54,7 +54,7 @@ class OrderDatabaseIntegrationTest extends MySqlTestSupport {
         assertNotNull(saved);
         assertEquals(new BigDecimal("199.00"), saved.getTotalAmount());
         assertNotNull(saved.getCreatedAt());
-        assertEquals("6", flyway.info().current().getVersion().getVersion());
+        assertEquals("7", flyway.info().current().getVersion().getVersion());
 
         saved.setStatus(OrderStatus.CANCELLED);
         saved.setCancelledAt(LocalDateTime.now());

@@ -96,9 +96,12 @@ python deploy/dev-data/rebuild.py cleanup
 
 ## 分页设计
 
-- 商城使用 `GET /api/open/products/search/cursor`，会员订单使用 `GET /api/orders/cursor`；返回 `records`、`nextCursor` 和 `hasMore`，游标绑定查询条件，以时间和 ID 稳定排序。
-- ES 使用 `search_after`，MySQL 使用游标条件，均避免连续翻页时扫描大偏移量。原页码接口保留用于兼容，公开接口最多访问 10000 条结果，后台页码接口最多访问 100000 条结果。
-- 后台商品、订单、售后和库存流水继续使用指定页跳转；库存现货也已改为分页，不再一次返回全部库存。商品和订单库通过 Flyway 增加分页索引。
+- 商城使用 `GET /api/open/products/search`，会员订单使用 `GET /api/orders`，统一返回 `records`、`total`、`pageNum`、`pageSize`、`pages`。前端公共 `PaginationBar.vue` 提供总数、页码、上下页、每页条数和指定页跳转，筛选后回到第 1 页。
+- `GET /api/open/products/search/cursor` 与 `GET /api/orders/cursor` 保留用于加载更多或长列表，返回 `records`、`nextCursor` 和 `hasMore`；ES 使用 `search_after`，游标绑定查询条件，以时间和 ID 稳定排序。
+- 公开页码接口最多访问 10000 条结果，后台最多访问 100000 条，超出时返回 `PAGE_TOO_DEEP`，提示增加关键字、时间或状态筛选。
+- 商品、订单、售后、库存现货和流水的 MySQL 页码查询使用延迟关联：先通过索引取当前页 ID，再回表读取当前页完整记录，避免深页读取大量宽行。库存现货不再一次返回全部数据。
+- 商品库通过 `V12`、`V13` 增加排序及逻辑删除分页索引，订单库通过 `V6`、`V7` 增加同类索引。真实 `EXPLAIN` 已确认商品和订单深页子查询使用索引扫描，内层 `filesort` 已消除。
+- MySQL 商城总数使用 5 秒 Redis 短缓存，商品或 SKU 变更通过版本号使旧缓存立即失效；Redis 故障时直接查询 MySQL。页码模式保留总数，游标模式不执行 `COUNT(*)`。
 
 ## Redis 与降级
 

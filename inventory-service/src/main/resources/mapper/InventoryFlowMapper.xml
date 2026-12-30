@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.smart.inventory.infrastructure.mapper.InventoryFlowMapper">
+    <sql id="flowFilters">
+        <if test="warehouseId != null">
+            AND f.warehouse_id = #{warehouseId}
+        </if>
+        <if test="skuId != null">
+            AND f.sku_id = #{skuId}
+        </if>
+    </sql>
+
+    <select id="selectFlowPage" resultType="com.smart.inventory.infrastructure.po.InventoryFlowEntity">
+        SELECT f.*
+        FROM inventory_flow f
+        JOIN (
+            SELECT f.id
+            FROM inventory_flow f
+            <where>
+                <include refid="flowFilters"/>
+            </where>
+            ORDER BY f.created_at DESC, f.id DESC
+            LIMIT #{offset}, #{limit}
+        ) page_ids ON page_ids.id = f.id
+        ORDER BY f.created_at DESC, f.id DESC
+    </select>
+
+    <select id="countFlowPage" resultType="long">
+        SELECT COUNT(*)
+        FROM inventory_flow f
+        <where>
+            <include refid="flowFilters"/>
+        </where>
+    </select>
+</mapper>

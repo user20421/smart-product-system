@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.smart.inventory.infrastructure.mapper.InventoryStockMapper">
+    <sql id="stockFilters">
+        s.deleted = 0
+        <if test="warehouseId != null">
+            AND s.warehouse_id = #{warehouseId}
+        </if>
+        <if test="skuId != null">
+            AND s.sku_id = #{skuId}
+        </if>
+    </sql>
+
+    <select id="selectStockPage" resultType="com.smart.inventory.infrastructure.po.InventoryStockEntity">
+        SELECT s.*
+        FROM inventory_stock s
+        JOIN (
+            SELECT s.id
+            FROM inventory_stock s
+            <where>
+                <include refid="stockFilters"/>
+            </where>
+            ORDER BY s.warehouse_id, s.sku_id
+            LIMIT #{offset}, #{limit}
+        ) page_ids ON page_ids.id = s.id
+        ORDER BY s.warehouse_id, s.sku_id
+    </select>
+
+    <select id="countStockPage" resultType="long">
+        SELECT COUNT(*)
+        FROM inventory_stock s
+        <where>
+            <include refid="stockFilters"/>
+        </where>
+    </select>
+</mapper>

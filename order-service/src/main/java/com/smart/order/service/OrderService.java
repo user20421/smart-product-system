@@ -2,7 +2,6 @@ package com.smart.order.service;
 
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -165,17 +164,11 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public PageResponse<OrderResponse> list(Long memberId, long pageNum, long pageSize, OrderStatus status) {
-        PageWindow.validate(pageNum, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
-        Page<OrderEntity> page = orderMapper.selectPage(
-                new Page<>(pageNum, pageSize),
-                Wrappers.lambdaQuery(OrderEntity.class)
-                        .eq(OrderEntity::getMemberId, memberId)
-                        .eq(status != null, OrderEntity::getStatus, status)
-                        .orderByDesc(OrderEntity::getCreatedAt)
-                        .orderByDesc(OrderEntity::getId)
-        );
+        long offset = PageWindow.validate(pageNum, pageSize, PageWindow.PUBLIC_MAX_RESULTS);
+        List<OrderEntity> orders = orderMapper.selectMemberPage(memberId, status, offset, pageSize);
+        long total = orderMapper.countMemberPage(memberId, status);
         return new PageResponse<>(
-                toResponses(page.getRecords()), page.getTotal(), page.getCurrent(), page.getSize(), page.getPages()
+                toResponses(orders), total, pageNum, pageSize, (total + pageSize - 1) / pageSize
         );
     }
 
@@ -269,18 +262,12 @@ public class OrderService {
             OrderStatus status,
             String orderNo
     ) {
-        PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
+        long offset = PageWindow.validate(pageNum, pageSize, PageWindow.ADMIN_MAX_RESULTS);
         String normalizedOrderNo = orderNo == null ? null : orderNo.trim();
-        Page<OrderEntity> page = orderMapper.selectPage(
-                new Page<>(pageNum, pageSize),
-                Wrappers.lambdaQuery(OrderEntity.class)
-                        .eq(status != null, OrderEntity::getStatus, status)
-                        .like(normalizedOrderNo != null && !normalizedOrderNo.isBlank(), OrderEntity::getOrderNo, normalizedOrderNo)
-                        .orderByDesc(OrderEntity::getCreatedAt)
-                        .orderByDesc(OrderEntity::getId)
-        );
+        List<OrderEntity> orders = orderMapper.selectAdminPage(status, normalizedOrderNo, offset, pageSize);
+        long total = orderMapper.countAdminPage(status, normalizedOrderNo);
         return new PageResponse<>(
-                toResponses(page.getRecords()), page.getTotal(), page.getCurrent(), page.getSize(), page.getPages()
+                toResponses(orders), total, pageNum, pageSize, (total + pageSize - 1) / pageSize
         );
     }
 
