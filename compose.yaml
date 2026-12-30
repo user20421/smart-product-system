@@ -14,10 +14,41 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
+      - ./deploy/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  mysql-replica:
+    image: mysql:8.4.13
+    container_name: smart-product-mysql-replica
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-Root@123456}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-smart_product_catalog}
+      MYSQL_USER: ${MYSQL_USER:-catalog_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-Catalog@123456}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --server-id=2
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-replica-data:/var/lib/mysql
       - ./deploy/mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent']
@@ -219,6 +250,7 @@ services:
 
 volumes:
   mysql-data:
+  mysql-replica-data:
   redis-data:
   rabbitmq-data:
   elasticsearch-data:

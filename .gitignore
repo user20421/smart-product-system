@@ -39,3 +39,5 @@ deploy/dev-data/backups/
 # OS
 .DS_Store
 Thumbs.db
+
+deploy/mysql/replica-init/
