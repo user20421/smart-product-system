@@ -1,3 +1,5 @@
 search:
   backend: elasticsearch
   index-name: products
+  outbox:
+    batch-size: 500

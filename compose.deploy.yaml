@@ -97,7 +97,7 @@ services:
       MYSQL_DATABASE: smart_product_catalog
       MYSQL_USER: catalog_app
       MYSQL_PASSWORD: Catalog@123456
-      SEARCH_BACKEND: ${SEARCH_BACKEND:-mysql}
+      SEARCH_BACKEND: ${SEARCH_BACKEND:-elasticsearch}
       ELASTICSEARCH_URI: http://elasticsearch:9200
       STORAGE_ENABLED: "true"
       STORAGE_TYPE: local
@@ -114,6 +114,8 @@ services:
       rabbitmq:
         condition: service_healthy
       nacos:
+        condition: service_healthy
+      elasticsearch:
         condition: service_healthy
       inventory-service:
         condition: service_healthy

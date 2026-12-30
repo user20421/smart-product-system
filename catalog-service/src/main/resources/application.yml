@@ -119,10 +119,12 @@ catalog:
   public-cache-prefix: ${CATALOG_PUBLIC_CACHE_PREFIX:catalog:public:}
 
 search:
-  backend: ${SEARCH_BACKEND:mysql}
+  backend: ${SEARCH_BACKEND:elasticsearch}
   index-name: ${SEARCH_INDEX_NAME:products}
   consumption-key-prefix: ${SEARCH_CONSUMPTION_KEY_PREFIX:search:consumed:}
   count-key-prefix: ${SEARCH_COUNT_KEY_PREFIX:search:count:}
+  outbox:
+    batch-size: ${SEARCH_OUTBOX_BATCH_SIZE:500}
 
 promotion:
   selection-seed: ${PROMOTION_SELECTION_SEED:smart-product-promotion}

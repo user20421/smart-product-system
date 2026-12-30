@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BACKEND="${SEARCH_BACKEND:-mysql}"
+BACKEND="${SEARCH_BACKEND:-elasticsearch}"
 JAR_PATH="${1:-catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -W 2>/dev/null || pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -W 2>/dev/null || pwd)"

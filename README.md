@@ -62,7 +62,7 @@ smart-product-system/
 docker compose up -d
 ```
 
-默认启动 MySQL、Redis、RabbitMQ 和 Nacos。已有容器也可使用 `docker compose start` 启动。
+默认启动 MySQL、Redis、RabbitMQ、Nacos 和 Elasticsearch。已有容器也可使用 `docker compose start` 启动。
 
 ### 启动后端
 
@@ -98,7 +98,7 @@ npm run dev
 | MySQL、Redis、RabbitMQ、Nacos | 默认启动 |
 | 本地图片存储 | 默认使用 `D:/code/javaproject/smart-product-data/storage`，上传默认开启 |
 | MinIO | 可选对象存储实现，默认不启动 |
-| Elasticsearch | 默认关闭，使用 MySQL 搜索，专项验证时开启 |
+| Elasticsearch | 默认启动并用于商品搜索，MySQL 搜索可显式切换 |
 | Sentinel | 默认关闭，限流或熔断验证时开启 Dashboard 和对应客户端 |
 | SkyWalking | 默认关闭，按需启用 |
 | Seata | 未采用，当前使用本地事务、幂等补偿和可靠消息 |

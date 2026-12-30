@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,9 @@ public class ProductOutboxPublisher {
 
     private final ProductOutboxMapper productOutboxMapper;
     private final RabbitTemplate rabbitTemplate;
+
+    @Value("${search.outbox.batch-size:500}")
+    private int batchSize = 500;
 
     public ProductOutboxPublisher(ProductOutboxMapper productOutboxMapper, RabbitTemplate rabbitTemplate) {
         this.productOutboxMapper = productOutboxMapper;
@@ -46,7 +50,7 @@ public class ProductOutboxPublisher {
                         .in(ProductOutboxEntity::getStatus, List.of("PENDING", "RETRY"))
                         .le(ProductOutboxEntity::getNextRetryAt, now)
                         .orderByAsc(ProductOutboxEntity::getCreatedAt)
-                        .last("LIMIT 50")
+                        .last("LIMIT " + batchSize)
         );
 
         for (ProductOutboxEntity event : pendingEvents) {

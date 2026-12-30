@@ -3,7 +3,7 @@
 ## 当前状态
 
 - `user-service`：统一管理后台用户、普通会员、登录鉴权和收货地址，端口 `8082`。
-- `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，本地默认 `SEARCH_BACKEND=mysql`，`prod` 默认 `elasticsearch`；ES 模式通过 RabbitMQ 同步搜索索引。每 30 分钟统一选择 3 个 SPU，全部 SKU 打 7 折，活动接口为 `/api/open/promotions/current`。
+- `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，默认均为 `elasticsearch`，可显式设置 `SEARCH_BACKEND=mysql`；ES 模式通过 RabbitMQ 同步搜索索引，Outbox 默认每批 500 条。每 30 分钟统一选择 3 个 SPU，全部 SKU 打 7 折，活动接口为 `/api/open/promotions/current`。
 - `order-service`：统一管理购物车、订单、模拟支付、超时取消、发货、确认收货和售后，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。系统自动生成智能物流与唯一运单号，会员可按商品和数量申请整单或部分退款，管理员按整份申请审批。
 - `inventory-service`：独立负责库存预占、释放、支付后扣减和售后按量回补，端口 `8083`；库存流水与售后单号保证回补幂等，累计回补不超过原扣减数量。
 - `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
@@ -45,8 +45,8 @@
 
 ## 恢复开发
 
-1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL、Redis、RabbitMQ 和 Nacos，不启动 MinIO、SkyWalking、Sentinel 和 Elasticsearch；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
-2. 直接使用 `java -jar <可执行JAR路径>` 启动六个业务服务，例如 `java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。商品服务默认使用 MySQL 搜索；也可执行 `bash deploy/search/start-catalog.sh`，由脚本根据 `SEARCH_BACKEND` 自动启停 ES，设置 `SEARCH_BACKEND=elasticsearch` 时启用 ES。
+1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL、Redis、RabbitMQ、Nacos 和 Elasticsearch，不启动 MinIO、SkyWalking 和 Sentinel；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
+2. 直接使用 `java -jar <可执行JAR路径>` 启动六个业务服务，例如 `java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。商品服务默认使用 Elasticsearch 搜索，设置 `SEARCH_BACKEND=mysql` 时切换为 MySQL；也可执行 `bash deploy/search/start-catalog.sh`，由脚本根据 `SEARCH_BACKEND` 自动启停 ES，设置 `SEARCH_BACKEND=elasticsearch` 时启用 ES。
 3. 需要 SkyWalking 时，执行 `docker compose --profile observability up -d skywalking-oap skywalking-ui`，再执行 `bash deploy/skywalking/prepare-agent.sh` 准备 Agent `9.8.0`，使用 `bash deploy/skywalking/start-with-agent.sh <服务名> <可执行JAR路径>` 启动需要追踪的服务。
 4. 在前端目录执行 `npm run dev`。
 5. 后台入口：`http://127.0.0.1:5173/admin/login`，商城入口：`http://127.0.0.1:5173/storefront`。
@@ -64,10 +64,10 @@
 
 - 后端共用 `deploy/docker/backend.Dockerfile`，按模块传入可执行 JAR，使用 Java 21 和非 root 用户运行；Nacos 日志目录及权限已在镜像中配置。
 - 前端使用 `../smart-product-ui/deploy/docker/frontend.Dockerfile` 多阶段构建，Nginx 配置位于 `../smart-product-ui/deploy/nginx.conf`，支持 Vue 路由回退、静态资源缓存及 `/api` 反向代理。
-- 本机演练使用 `local` 配置，复用现有数据库和演示数据，容器间通过服务名连接。默认启动 MySQL、Redis、RabbitMQ、Nacos、五个后端及前端，共 10 个容器；MinIO、SkyWalking、Sentinel 和 Elasticsearch 不启动，应用设置 `STORAGE_TYPE=local`、`STORAGE_ENABLED=true` 和 `SENTINEL_ENABLED=false`。Seata 已从编排中移除。
+- 本机演练使用 `local` 配置，复用现有数据库和演示数据，容器间通过服务名连接。默认启动 MySQL、Redis、RabbitMQ、Nacos、五个后端及前端，共 11 个容器；MinIO、SkyWalking 和 Sentinel 不启动，应用设置 `STORAGE_TYPE=local`、`STORAGE_ENABLED=true` 和 `SENTINEL_ENABLED=false`。Seata 已从编排中移除。
 - 修改 Java 代码后先在 PowerShell 执行 `./mvnw.cmd -DskipTests package` 生成可执行 JAR。
 - 启动指定基础设施：`docker compose up -d mysql redis rabbitmq nacos`。
-- 构建并启动全部应用：`docker compose -f compose.yaml -f compose.deploy.yaml up -d --build`。需要 ES 时，额外添加 `-f compose.search.yaml --profile search`，启用后共 11 个容器。
+- 构建并启动全部应用：`docker compose -f compose.yaml -f compose.deploy.yaml up -d --build`。需要 ES 时，额外添加 `-f compose.search.yaml --profile search`，启用后共 12 个容器。
 - 查看状态：`docker compose -f compose.yaml -f compose.deploy.yaml ps`；查看单个容器日志：`docker logs --tail 100 <容器名>`。
 - 默认通过 DaoCloud 拉取 Java、Node 和 Nginx 基础镜像；可分别用 `BACKEND_BASE_IMAGE`、`NODE_BASE_IMAGE`、`NGINX_BASE_IMAGE` 改为其他镜像源，Dockerfile 中保留对应官方镜像的默认值。
 - 商城入口仍为 `http://127.0.0.1:5173/storefront`，Gateway 为 `http://127.0.0.1:8080`。已验证活动商品、ES 搜索、管理员登录以及普通会员注册和会员中心；演练会员为 `deploy_user / Deploy@123456`。
