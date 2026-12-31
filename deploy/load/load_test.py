@@ -283,6 +283,53 @@ def metric(summary, name, field='rate'):
     return values.get(field)
 
 
+def run_cursor(rounds):
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    for round_number in range(1, rounds + 1):
+        run_id = f'cursor{int(time.time())}{uuid.uuid4().hex[:4]}-round{round_number}'
+        result_path = RESULTS_DIR / f'{run_id}.json'
+        environment = os.environ.copy()
+        environment.update({
+            'MSYS_NO_PATHCONV': '1',
+            'BASE_URL': 'http://host.docker.internal:8080',
+            'CURSOR_VUS': '40',
+            'CURSOR_ITERATIONS': '50',
+        })
+        command = [
+            'docker', 'run', '--rm', '--add-host', 'host.docker.internal:host-gateway',
+            '-v', f'{LOAD_DIR.as_posix()}:/scripts:ro',
+            '-v', f'{RESULTS_DIR.as_posix()}:/out',
+            '-e', 'BASE_URL=http://host.docker.internal:8080',
+            '-e', 'CURSOR_VUS=40',
+            '-e', 'CURSOR_ITERATIONS=50',
+            K6_IMAGE, 'run', f'--summary-export=/out/{run_id}.json',
+            '--summary-trend-stats=avg,min,med,max,p(90),p(95),p(99)',
+            '/scripts/cursor.js',
+        ]
+        completed = subprocess.run(
+            command, cwd=PROJECT_ROOT, env=environment,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding='utf-8', errors='replace',
+        )
+        if completed.returncode != 0:
+            print(completed.stdout)
+            raise RuntimeError(f'第 {round_number} 轮游标压测失败，退出码 {completed.returncode}')
+        summary = json.loads(result_path.read_text(encoding='utf-8'))
+        record = {
+            'round': round_number,
+            'requests': metric(summary, 'http_reqs', 'count'),
+            'throughput': round(metric(summary, 'http_reqs', 'rate'), 2),
+            'p95Ms': round(metric(summary, 'http_req_duration', 'p(95)'), 2),
+            'errorRate': metric(summary, 'http_req_failed', 'rate'),
+            'checkRate': metric(summary, 'checks', 'rate'),
+        }
+        print(json.dumps(record, ensure_ascii=False), flush=True)
+        if record['requests'] != 2000 or record['errorRate'] != 0 or record['checkRate'] != 1:
+            print(completed.stdout)
+            raise RuntimeError(f'第 {round_number} 轮请求数或成功率校验失败')
+    print(f'{rounds} 轮 40 用户、2000 请求/轮压测全部通过', flush=True)
+
+
 def run(mode, user_count):
     run_id = f'load{int(time.time())}{uuid.uuid4().hex[:4]}'
     if mode == 'smoke':
@@ -379,9 +426,15 @@ def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=['smoke', 'baseline', 'sentinel', 'cleanup'])
+    parser.add_argument('mode', choices=['smoke', 'baseline', 'sentinel', 'cursor', 'cleanup'])
     parser.add_argument('--users', type=int)
+    parser.add_argument('--rounds', type=int, default=3)
     args = parser.parse_args()
+    if args.mode == 'cursor':
+        if args.rounds < 1 or args.rounds > 10:
+            raise ValueError('游标压测轮数需在 1 到 10 之间')
+        run_cursor(args.rounds)
+        return
     if args.mode == 'cleanup':
         paths = sorted(WORK_DIR.glob('load*.json'))
         if not paths:

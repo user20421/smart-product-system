@@ -39,17 +39,21 @@ public final class NacosTestResource implements AutoCloseable {
     NacosTestResource(String runId, boolean isolated) {
         group = GROUP_PREFIX + runId;
         if (isolated) {
-            int httpPort = findAvailableNacosPort();
-            int grpcPort = httpPort + 1000;
-            container = new GenericContainer<>(DockerImageName.parse("nacos/nacos-server:v2.5.5"))
+            int[] ports = findAvailableNacosPorts();
+            container = new GenericContainer<>(DockerImageName.parse("nacos/nacos-server:v3.0.3"))
                     .withEnv("MODE", "standalone")
                     .withEnv("NACOS_AUTH_ENABLE", "false")
+                    .withEnv("NACOS_CORE_AUTH_CONSOLE_ENABLED", "false")
+                    .withEnv("NACOS_CORE_API_COMPATIBILITY_CONSOLE_ENABLED", "true")
+                    .withEnv("NACOS_AUTH_TOKEN", "c21hcnQtcHJvZHVjdC1sb2NhbC1kZXZlbG9wbWVudC10b2tlbg==")
+                    .withEnv("NACOS_AUTH_IDENTITY_KEY", "smart-product-test")
+                    .withEnv("NACOS_AUTH_IDENTITY_VALUE", "smart-product-test-identity")
                     .withEnv("JVM_XMS", "256m")
                     .withEnv("JVM_XMX", "256m")
                     .withEnv("JVM_XMN", "128m")
-                    .withExposedPorts(8848, 9848)
-                    .withCreateContainerCmdModifier(command -> bindNacosPorts(command, httpPort, grpcPort))
-                    .waitingFor(Wait.forHttp("/nacos/v1/console/health/readiness").forStatusCode(200))
+                    .withExposedPorts(8848, 9848, 8080)
+                    .withCreateContainerCmdModifier(command -> bindNacosPorts(command, ports))
+                    .waitingFor(Wait.forHttp("/v3/console/health/readiness").forPort(8080).forStatusCode(200))
                     .withLabel("com.smart.test-resource", "integration");
             container.start();
             serverAddr = container.getHost() + ":" + container.getMappedPort(8848);
@@ -172,24 +176,26 @@ public final class NacosTestResource implements AutoCloseable {
         return HttpRequest.newBuilder(URI.create("http://" + serverAddr + path)).timeout(Duration.ofSeconds(10));
     }
 
-    private static void bindNacosPorts(CreateContainerCmd command, int httpPort, int grpcPort) {
+    private static void bindNacosPorts(CreateContainerCmd command, int[] ports) {
         command.getHostConfig().withPortBindings(
-                new PortBinding(Ports.Binding.bindPort(httpPort), new ExposedPort(8848)),
-                new PortBinding(Ports.Binding.bindPort(grpcPort), new ExposedPort(9848))
+                new PortBinding(Ports.Binding.bindPort(ports[0]), new ExposedPort(8848)),
+                new PortBinding(Ports.Binding.bindPort(ports[1]), new ExposedPort(9848)),
+                new PortBinding(Ports.Binding.bindPort(ports[2]), new ExposedPort(8080))
         );
     }
 
-    private static int findAvailableNacosPort() {
+    private static int[] findAvailableNacosPorts() {
         for (int attempt = 0; attempt < 20; attempt++) {
-            try (ServerSocket http = new ServerSocket(0)) {
-                int port = http.getLocalPort();
-                try (ServerSocket grpc = new ServerSocket(port + 1000)) {
-                    return port;
-                }
+            try (
+                    ServerSocket http = new ServerSocket(0);
+                    ServerSocket grpc = new ServerSocket(http.getLocalPort() + 1000);
+                    ServerSocket console = new ServerSocket(0)
+            ) {
+                return new int[]{http.getLocalPort(), grpc.getLocalPort(), console.getLocalPort()};
             } catch (IOException ignored) {
             }
         }
-        throw new IllegalStateException("Cannot find a free Nacos HTTP/gRPC port pair");
+        throw new IllegalStateException("Cannot find free Nacos API, gRPC and console ports");
     }
 
     private static String formValue(String value) {

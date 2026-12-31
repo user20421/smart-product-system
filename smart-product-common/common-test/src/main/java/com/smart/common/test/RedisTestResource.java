@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class RedisTestResource implements AutoCloseable {
 
     private static final AtomicBoolean STALE_CLEANED = new AtomicBoolean();
+    private static final String DEFAULT_ISOLATED_PASSWORD = "Integration@123456";
 
     private final GenericContainer<?> container;
     private final RedisClient client;
@@ -29,13 +30,14 @@ public final class RedisTestResource implements AutoCloseable {
     RedisTestResource(String runId, boolean isolated) {
         keyPrefix = "it:" + runId + ":";
         if (isolated) {
+            password = TestResources.config("TEST_REDIS_PASSWORD", DEFAULT_ISOLATED_PASSWORD);
             container = new GenericContainer<>(DockerImageName.parse("redis:7.4.12"))
+                    .withCommand("redis-server", "--requirepass", password)
                     .withExposedPorts(6379)
                     .withLabel("com.smart.test-resource", "integration");
             container.start();
             host = container.getHost();
             port = container.getMappedPort(6379);
-            password = "";
             database = 0;
         } else {
             container = null;
