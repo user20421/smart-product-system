@@ -188,6 +188,21 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
     }
 
     @Test
+    void shouldIgnoreOlderEventWithinSameMillisecond() throws Exception {
+        long productId = System.currentTimeMillis() + 3;
+        Instant latestTime = Instant.ofEpochSecond(Instant.now().getEpochSecond(), 123456789);
+        Instant olderTime = latestTime.minusNanos(1000);
+        assertEquals(latestTime.toEpochMilli(), olderTime.toEpochMilli());
+        ProductEventMessage latest = event(productId, "同毫秒最新商品", "ON_SHELF", latestTime, "event-latest-micros");
+        ProductEventMessage older = event(productId, "同毫秒旧商品", "ON_SHELF", olderTime, "event-old-micros");
+
+        productSearchListener.onProductEvent(objectMapper.writeValueAsString(latest));
+        productSearchListener.onProductEvent(objectMapper.writeValueAsString(older));
+
+        assertEquals("同毫秒最新商品", productSearchRepository.findById(productId).orElseThrow().getName());
+    }
+
+    @Test
     void shouldTraverseSearchAfterWithoutDuplicates() {
         for (int index = 1; index <= 3; index++) {
             ProductResponse product = createProductWithSku("ES 游标商品 " + index);

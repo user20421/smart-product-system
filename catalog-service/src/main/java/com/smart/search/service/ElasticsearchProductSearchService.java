@@ -231,7 +231,7 @@ public class ElasticsearchProductSearchService implements ProductSearchService {
         document.setPublishedAt(product.publishedAt());
         document.setUpdatedAt(product.updatedAt());
         document.setSkus(enabledSkus);
-        document.setVersion(product.updatedAt().toEpochMilli());
+        document.setVersion(eventVersion(product.updatedAt()));
         try {
             productSearchRepository.save(document);
         } catch (RuntimeException exception) {
@@ -269,6 +269,10 @@ public class ElasticsearchProductSearchService implements ProductSearchService {
                 log.debug("忽略商品 {} 的旧版本删除事件", productId);
             }
         });
+    }
+
+    private long eventVersion(Instant eventTime) {
+        return eventTime.getEpochSecond() * 1_000_000L + eventTime.getNano() / 1_000;
     }
 
     private boolean isVersionConflict(Throwable exception) {

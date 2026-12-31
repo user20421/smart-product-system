@@ -42,7 +42,8 @@ class ElasticsearchProductSearchServiceTest {
 
         ArgumentCaptor<ProductSearchDocument> captor = ArgumentCaptor.forClass(ProductSearchDocument.class);
         verify(repository).save(captor.capture());
-        assertEquals(updatedAt.toEpochMilli(), captor.getValue().getVersion());
+        long expectedVersion = updatedAt.getEpochSecond() * 1_000_000L + updatedAt.getNano() / 1_000;
+        assertEquals(expectedVersion, captor.getValue().getVersion());
         assertEquals("新商品", captor.getValue().getName());
     }
 

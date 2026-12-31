@@ -14,6 +14,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -54,8 +56,7 @@ public class ProductEventService {
 
     @Transactional(propagation = Propagation.REQUIRED, rollbackFor = Exception.class)
     public void recordProductUpsert(Long productId) {
-        promotionService.evictCurrentWindow();
-        productSearchCountService.evict();
+        evictCachesAfterCommit();
         if (!isElasticsearch()) {
             return;
         }
@@ -90,8 +91,7 @@ public class ProductEventService {
         if (!isElasticsearch()) {
             return 0;
         }
-        promotionService.evictCurrentWindow();
-        productSearchCountService.evict();
+        evictCaches();
         int recorded = 0;
         long lastId = 0;
         while (true) {
@@ -110,6 +110,24 @@ public class ProductEventService {
             }
             lastId = products.get(products.size() - 1).getId();
         }
+    }
+
+    private void evictCachesAfterCommit() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictCaches();
+                }
+            });
+        } else {
+            evictCaches();
+        }
+    }
+
+    private void evictCaches() {
+        promotionService.evictCurrentWindow();
+        productSearchCountService.evict();
     }
 
     private String serialize(ProductEventMessage event) {
