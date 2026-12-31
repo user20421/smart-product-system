@@ -9,9 +9,13 @@ x-backend-defaults: &backend-defaults
   mem_limit: 512m
   environment: &backend-environment
     TZ: Asia/Shanghai
-    SPRING_PROFILES_ACTIVE: local
+    SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
     SERVER_ADDRESS: 0.0.0.0
     NACOS_SERVER_ADDR: nacos:8848
+    NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+    NACOS_CONFIG_GROUP: ${NACOS_CONFIG_GROUP:-DEFAULT_GROUP}
+    NACOS_USERNAME: ${NACOS_USERNAME:-}
+    NACOS_PASSWORD: ${NACOS_PASSWORD:-}
     MYSQL_HOST: mysql
     MYSQL_PORT: "3306"
     REDIS_HOST: redis
@@ -24,8 +28,8 @@ x-backend-defaults: &backend-defaults
     RABBITMQ_VHOST: ${RABBITMQ_VHOST:-smart-product}
     JWT_SECRET: "${JWT_SECRET:-SmartProductLocalJwtSecret2026!ChangeMe}"
     INTERNAL_SERVICE_TOKEN: "${INTERNAL_SERVICE_TOKEN:-SmartProductLocalInternalToken2026!ChangeMe}"
-    FRONTEND_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
-    SENTINEL_ENABLED: "false"
+    FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173}
+    SENTINEL_ENABLED: ${SENTINEL_ENABLED:-false}
     JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70.0 -XX:InitialRAMPercentage=15.0 -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai"
   healthcheck: &backend-healthcheck
     test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:$$SERVER_PORT/actuator/health || exit 1"]
@@ -50,7 +54,7 @@ services:
       NACOS_DISCOVERY_IP: user-service
       MYSQL_DATABASE: smart_product_system
       MYSQL_USER: system_app
-      MYSQL_PASSWORD: System@123456
+      MYSQL_PASSWORD: ${SYSTEM_APP_PASSWORD:-System@123456}
     depends_on:
       mysql:
         condition: service_healthy
@@ -74,7 +78,7 @@ services:
       NACOS_DISCOVERY_IP: inventory-service
       MYSQL_DATABASE: smart_product_inventory
       MYSQL_USER: inventory_app
-      MYSQL_PASSWORD: Inventory@123456
+      MYSQL_PASSWORD: ${INVENTORY_APP_PASSWORD:-Inventory@123456}
     depends_on:
       mysql:
         condition: service_healthy
@@ -96,7 +100,7 @@ services:
       NACOS_DISCOVERY_IP: catalog-service
       MYSQL_DATABASE: smart_product_catalog
       MYSQL_USER: catalog_app
-      MYSQL_PASSWORD: Catalog@123456
+      MYSQL_PASSWORD: ${CATALOG_APP_PASSWORD:-Catalog@123456}
       SEARCH_BACKEND: ${SEARCH_BACKEND:-elasticsearch}
       ELASTICSEARCH_URI: http://elasticsearch:9200
       MYSQL_REPLICA_ENABLED: ${MYSQL_REPLICA_ENABLED:-true}
@@ -104,7 +108,7 @@ services:
       MYSQL_REPLICA_PORT: "3306"
       MYSQL_REPLICA_DATABASE: smart_product_catalog
       MYSQL_REPLICA_USER: readonly_app
-      MYSQL_REPLICA_PASSWORD: ${MYSQL_REPLICA_PASSWORD:-Readonly@123456}
+      MYSQL_REPLICA_PASSWORD: ${READONLY_APP_PASSWORD:-Readonly@123456}
       STORAGE_ENABLED: "true"
       STORAGE_TYPE: local
       STORAGE_LOCAL_DIR: /app/storage
@@ -141,7 +145,7 @@ services:
       NACOS_DISCOVERY_IP: order-service
       MYSQL_DATABASE: smart_product_order
       MYSQL_USER: order_app
-      MYSQL_PASSWORD: Order@123456
+      MYSQL_PASSWORD: ${ORDER_APP_PASSWORD:-Order@123456}
     depends_on:
       mysql:
         condition: service_healthy

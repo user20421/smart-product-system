@@ -1,0 +1,89 @@
+x-prod-backend-environment: &prod-backend-environment
+  SPRING_PROFILES_ACTIVE: prod
+  NACOS_NAMESPACE: ${NACOS_NAMESPACE:?set NACOS_NAMESPACE}
+  NACOS_CONFIG_GROUP: ${NACOS_CONFIG_GROUP:-DEFAULT_GROUP}
+  NACOS_USERNAME: ${NACOS_USERNAME:?set NACOS_USERNAME}
+  NACOS_PASSWORD: ${NACOS_PASSWORD:?set NACOS_PASSWORD}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN}
+  FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:?set FRONTEND_ORIGINS}
+  SENTINEL_ENABLED: ${SENTINEL_ENABLED:-false}
+
+services:
+  nacos:
+    environment:
+      NACOS_AUTH_ENABLE: "true"
+      NACOS_CORE_AUTH_CONSOLE_ENABLED: "true"
+      NACOS_CORE_API_COMPATIBILITY_CONSOLE_ENABLED: "true"
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:?set NACOS_AUTH_TOKEN}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:?set NACOS_AUTH_IDENTITY_KEY}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:?set NACOS_AUTH_IDENTITY_VALUE}
+
+  mysql:
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MYSQL_PASSWORD: ${CATALOG_APP_PASSWORD:?set CATALOG_APP_PASSWORD}
+      CATALOG_APP_PASSWORD: ${CATALOG_APP_PASSWORD:?set CATALOG_APP_PASSWORD}
+      SYSTEM_APP_PASSWORD: ${SYSTEM_APP_PASSWORD:?set SYSTEM_APP_PASSWORD}
+      INVENTORY_APP_PASSWORD: ${INVENTORY_APP_PASSWORD:?set INVENTORY_APP_PASSWORD}
+      ORDER_APP_PASSWORD: ${ORDER_APP_PASSWORD:?set ORDER_APP_PASSWORD}
+      READONLY_APP_PASSWORD: ${READONLY_APP_PASSWORD:?set READONLY_APP_PASSWORD}
+      REPL_PASSWORD: ${REPL_PASSWORD:?set REPL_PASSWORD}
+
+  mysql-replica:
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MYSQL_PASSWORD: ${CATALOG_APP_PASSWORD:?set CATALOG_APP_PASSWORD}
+      CATALOG_APP_PASSWORD: ${CATALOG_APP_PASSWORD:?set CATALOG_APP_PASSWORD}
+      SYSTEM_APP_PASSWORD: ${SYSTEM_APP_PASSWORD:?set SYSTEM_APP_PASSWORD}
+      INVENTORY_APP_PASSWORD: ${INVENTORY_APP_PASSWORD:?set INVENTORY_APP_PASSWORD}
+      ORDER_APP_PASSWORD: ${ORDER_APP_PASSWORD:?set ORDER_APP_PASSWORD}
+      READONLY_APP_PASSWORD: ${READONLY_APP_PASSWORD:?set READONLY_APP_PASSWORD}
+      REPL_PASSWORD: ${REPL_PASSWORD:?set REPL_PASSWORD}
+
+  user-service:
+    image: smart-product/user-service:prod
+    environment:
+      <<: *prod-backend-environment
+      MYSQL_USER: system_app
+      MYSQL_PASSWORD: ${SYSTEM_APP_PASSWORD:?set SYSTEM_APP_PASSWORD}
+
+  inventory-service:
+    image: smart-product/inventory-service:prod
+    environment:
+      <<: *prod-backend-environment
+      MYSQL_USER: inventory_app
+      MYSQL_PASSWORD: ${INVENTORY_APP_PASSWORD:?set INVENTORY_APP_PASSWORD}
+
+  catalog-service:
+    image: smart-product/catalog-service:prod
+    environment:
+      <<: *prod-backend-environment
+      MYSQL_USER: catalog_app
+      MYSQL_PASSWORD: ${CATALOG_APP_PASSWORD:?set CATALOG_APP_PASSWORD}
+      MYSQL_REPLICA_USER: readonly_app
+      MYSQL_REPLICA_PASSWORD: ${READONLY_APP_PASSWORD:?set READONLY_APP_PASSWORD}
+      STORAGE_TYPE: local
+      STORAGE_LOCAL_DIR: /app/storage
+      STORAGE_PUBLIC_BASE_URL: /api/open/files
+      STORAGE_BUCKET: smart-product-images
+
+  order-service:
+    image: smart-product/order-service:prod
+    environment:
+      <<: *prod-backend-environment
+      MYSQL_USER: order_app
+      MYSQL_PASSWORD: ${ORDER_APP_PASSWORD:?set ORDER_APP_PASSWORD}
+
+  ai-service:
+    image: smart-product/ai-service:prod
+    environment:
+      <<: *prod-backend-environment
+
+  gateway:
+    image: smart-product/gateway:prod
+    environment:
+      <<: *prod-backend-environment
+
+  frontend:
+    image: smart-product-ui:prod

@@ -243,6 +243,34 @@ python deploy/nacos/publish.py --profile prod
 
 脚本只发布配置，不读取或上传环境凭据；Nacos 需要认证时使用 `NACOS_USERNAME`、`NACOS_PASSWORD`，服务地址使用 `NACOS_SERVER_ADDR`。
 
+## 生产部署验收
+
+`compose.prod.yaml` 只覆盖生产差异，`compose.yaml` 和 `compose.deploy.yaml` 的本地开发默认值保持不变。生产覆盖启用 `prod` Profile、Nacos 客户端与控制台鉴权，并要求显式提供所有密码和密钥。现有运维脚本使用的控制台兼容接口保留，但由鉴权保护。
+
+1. 将 `.env.example` 复制为 `.env`，替换所有 `change_me`、数据库账号、JWT、内部服务凭证和 Nacos 签名密钥。`NACOS_AUTH_TOKEN` 必须是解码后不少于 32 字节的 Base64 字符串，可使用 `python -c "import secrets,base64;print(base64.b64encode(secrets.token_bytes(48)).decode())"` 生成。命名空间、前端域名及密码不要复用开发示例。
+2. 先启动基础设施：
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up -d mysql mysql-replica redis rabbitmq elasticsearch nacos
+```
+
+3. 建立复制、初始化 Nacos 管理员并发布生产配置：
+
+```bash
+python deploy/mysql/configure_replica.py
+python deploy/nacos/bootstrap_auth.py
+NACOS_NAMESPACE=prod python deploy/nacos/publish.py --profile prod
+```
+
+`bootstrap_auth.py` 先尝试登录，需要时才初始化管理员，可重复执行。`NACOS_NAMESPACE` 必须与 `.env` 中的值一致。数据库初始化脚本使用 `deploy/mysql/init/02-create-app-users.sh` 中的环境变量创建业务、只读和复制账号，仅在新数据卷首次初始化时自动执行；已有数据卷的凭据变更应通过正常账号轮换流程处理，不能靠删除数据卷实现。
+4. 构建并启动全部应用：
+
+```bash
+docker compose -f compose.yaml -f compose.deploy.yaml -f compose.prod.yaml up -d --build
+```
+
+5. 使用 `python deploy/ops/health_check.py --apps` 检查基础设施和六个业务服务，再执行浏览器测试、`python deploy/load/load_test.py cursor --rounds 3` 及 `python deploy/mysql/backup.py create --verify`。本地干净环境验收前，先停止六个开发 JAR 和本项目旧基础容器，可用 `-p smart-product-prod-validation` 隔离新数据卷，原数据卷保留。
+
 ## 生产配置
 
 - 通过 `SPRING_PROFILES_ACTIVE=prod` 启用生产配置，服务凭证不再使用本地默认值。

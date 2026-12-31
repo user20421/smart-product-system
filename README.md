@@ -39,6 +39,7 @@ smart-product-system/
 ├─ deploy/                     # 中间件、Sentinel、镜像和压测配置
 ├─ compose.yaml               # 开发基础设施
 ├─ compose.deploy.yaml        # 本机应用容器部署
+├─ compose.prod.yaml          # 生产配置覆盖与鉴权加固
 ├─ compose.search.yaml        # 可选 Elasticsearch 部署配置
 └─ NEXT_STEPS.md              # 详细运行与恢复指南
 ```
@@ -173,6 +174,7 @@ python deploy/load/load_test.py cleanup
 - [详细运行、工程原则与恢复指南](NEXT_STEPS.md)
 - [开发基础设施配置](compose.yaml)
 - [本机应用容器部署配置](compose.deploy.yaml)
+- [生产部署覆盖配置](compose.prod.yaml)
 - [Elasticsearch 可选部署配置](compose.search.yaml)
 - [压测执行与数据清理脚本](deploy/load/load_test.py)
 - [开发测试数据重建与对账脚本](deploy/dev-data/rebuild.py)
