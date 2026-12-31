@@ -13,6 +13,7 @@
 - 超时取消：RabbitMQ TTL + 死信队列触发取消，数据库定时扫描兜底，状态 CAS 和库存流水保证幂等。
 - 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
 - 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。每次商品更新必须强制刷新 `updated_at`，避免上下架与删除事件共用版本导致删除后无法回写。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
+- ES 故障专项已验证：停止 ES 时商品修改仍先提交 MySQL，搜索明确返回 `503`，失败事件保留到死信队列；ES 恢复并重新上架后，通过全量重建追平索引并清理已确认恢复的死信。
 - Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；消费者连续重试失败后进入 `product.search.dead-letter.queue`，避免异常消息被直接丢弃。管理员可调用 `POST /api/admin/products/reindex` 重新声明 RabbitMQ 拓扑并从 MySQL 生成全量商品事件，订单延迟消息发送失败也会重建拓扑并重试一次，仍失败则由数据库扫描取消。MySQL 模式直接查询最新商品数据，不生成搜索事件。
 - 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、Redisson 自动续期锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
@@ -202,6 +203,7 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 - `local` 使用 `optional:nacos`，允许离线启动；`prod` 开启 `spring.cloud.nacos.config.fail-fast=true`，配置中心不可用时阻止服务带错误配置启动。
 - Sentinel 规则位于 `deploy/sentinel/rules`，发布到 `SENTINEL_GROUP` 并支持动态下发。搜索后端、定时任务表达式、条件 Bean 和模型客户端等配置修改后需要重启对应服务，不能当作实时开关使用。
 - 每项配置只保留一个主要来源；修改前先确认它属于启动配置、Nacos 运维配置还是环境凭据，并记录是否需要重启。
+- 维护模式由 Gateway 的 `maintenance.enabled` 控制，可用 `MAINTENANCE_ENABLED` 设置启动默认值，或通过 `python deploy/nacos/set_maintenance.py enable|disable` 动态切换。`catalog-reindex` 路由的超时属于启动配置，修改后需要重启 Gateway。
 
 发布本地配置：
 
