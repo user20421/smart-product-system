@@ -31,6 +31,7 @@ public final class InventoryStubServer implements AutoCloseable {
     private final List<InventoryRestockRequest> restockRequests = new CopyOnWriteArrayList<>();
     private final AtomicBoolean failReservations = new AtomicBoolean();
     private final AtomicBoolean failReleases = new AtomicBoolean();
+    private final AtomicBoolean failRestocks = new AtomicBoolean();
 
     public InventoryStubServer() {
         try {
@@ -56,6 +57,11 @@ public final class InventoryStubServer implements AutoCloseable {
         restockRequests.clear();
         failReservations.set(false);
         failReleases.set(false);
+        failRestocks.set(false);
+    }
+
+    public void setFailRestocks(boolean fail) {
+        failRestocks.set(fail);
     }
 
     public void setFailReservations(boolean fail) {
@@ -150,6 +156,10 @@ public final class InventoryStubServer implements AutoCloseable {
     }
 
     private void restock(HttpExchange exchange) throws IOException {
+        if (failRestocks.get()) {
+            exchange.sendResponseHeaders(503, -1);
+            return;
+        }
         InventoryRestockRequest request = objectMapper.readValue(exchange.getRequestBody(), InventoryRestockRequest.class);
         boolean exists = restockRequests.stream().anyMatch(item ->
                 item.afterSaleNo().equals(request.afterSaleNo()) && item.skuId().equals(request.skuId())

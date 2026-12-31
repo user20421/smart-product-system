@@ -9,6 +9,12 @@ order:
     scan-delay-ms: 60000
     initial-delay-ms: 60000
     batch-size: 100
+  after-sale-recovery:
+    enabled: true
+    stale-after: PT1M
+    scan-delay-ms: 60000
+    initial-delay-ms: 60000
+    batch-size: 100
   expiration:
     enabled: true
     scan-delay-ms: 60000

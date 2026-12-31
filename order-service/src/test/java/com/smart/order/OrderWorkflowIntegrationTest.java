@@ -16,6 +16,7 @@ import com.smart.order.domain.enums.AfterSaleStatus;
 import com.smart.order.infrastructure.mapper.AfterSaleMapper;
 import com.smart.order.infrastructure.mapper.RefundRecordMapper;
 import com.smart.order.service.AfterSaleService;
+import com.smart.order.service.AfterSaleRecoveryService;
 import com.smart.order.domain.enums.OrderStatus;
 import com.smart.order.infrastructure.mapper.OrderMapper;
 import com.smart.order.infrastructure.mapper.OrderInventoryRecoveryMapper;
@@ -74,6 +75,8 @@ import static org.mockito.Mockito.when;
         "order.expiration.scan-delay-ms=600000",
         "order.inventory-recovery.scan-delay-ms=600000",
         "order.inventory-recovery.initial-delay-ms=600000",
+        "order.after-sale-recovery.scan-delay-ms=600000",
+        "order.after-sale-recovery.initial-delay-ms=600000",
         "order.payment-recovery.enabled=false",
         "security.internal.token=integration-internal-token"
 })
@@ -103,6 +106,8 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
     private OrderExpirationListener orderExpirationListener;
     @Autowired
     private AfterSaleService afterSaleService;
+    @Autowired
+    private AfterSaleRecoveryService afterSaleRecoveryService;
     @Autowired
     private AfterSaleMapper afterSaleMapper;
     @Autowired
@@ -439,6 +444,36 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
         assertEquals(1, afterSaleService.listForMember(memberId, completed.id()).size());
         assertEquals(1, refundRecordMapper.selectCount(null));
         assertThrows(BusinessException.class, () -> afterSaleService.reject(afterSale.id()));
+    }
+
+    @Test
+    void shouldRecoverApprovedAfterSaleAfterRestockFailure() {
+        long memberId = 111L;
+        OrderResponse completed = createCompletedOrder(memberId, 1, "RECOVERY-AFTER-SALE");
+        Long orderItemId = completed.items().get(0).id();
+        AfterSaleResponse afterSale = afterSaleService.apply(
+                memberId,
+                completed.id(),
+                new AfterSaleCreateRequest("AS-RECOVERY", "恢复验证", java.util.List.of(
+                        new AfterSaleCreateRequest.Item(orderItemId, 1)
+                ))
+        );
+        INVENTORY_STUB.setFailRestocks(true);
+
+        assertThrows(BusinessException.class, () -> afterSaleService.approve(afterSale.id()));
+        assertEquals(AfterSaleStatus.APPROVED, afterSaleMapper.selectById(afterSale.id()).getStatus());
+        assertEquals(0, refundRecordMapper.selectCount(null));
+
+        INVENTORY_STUB.setFailRestocks(false);
+        jdbcTemplate.update(
+                "UPDATE after_sale SET updated_at = NOW(6) - INTERVAL 2 MINUTE WHERE id = ?",
+                afterSale.id()
+        );
+        afterSaleRecoveryService.recoverApprovedAfterSales();
+
+        assertEquals(AfterSaleStatus.COMPLETED, afterSaleMapper.selectById(afterSale.id()).getStatus());
+        assertEquals(1, INVENTORY_STUB.restockCount(afterSale.afterSaleNo()));
+        assertEquals(1, refundRecordMapper.selectCount(null));
     }
 
     @Test
