@@ -67,6 +67,8 @@ services:
       STORAGE_LOCAL_DIR: /app/storage
       STORAGE_PUBLIC_BASE_URL: /api/open/files
       STORAGE_BUCKET: smart-product-images
+    volumes:
+      - ${LOCAL_STORAGE_DIR:?set LOCAL_STORAGE_DIR to a host directory}:/app/storage
 
   order-service:
     image: smart-product/order-service:prod
