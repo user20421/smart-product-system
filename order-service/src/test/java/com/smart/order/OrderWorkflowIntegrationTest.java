@@ -18,7 +18,11 @@ import com.smart.order.infrastructure.mapper.RefundRecordMapper;
 import com.smart.order.service.AfterSaleService;
 import com.smart.order.domain.enums.OrderStatus;
 import com.smart.order.infrastructure.mapper.OrderMapper;
+import com.smart.order.infrastructure.mapper.OrderInventoryRecoveryMapper;
 import com.smart.order.infrastructure.mapper.PaymentRecordMapper;
+import com.smart.order.infrastructure.po.OrderInventoryRecoveryEntity;
+import com.smart.order.service.OrderInventoryRecoveryService;
+import com.smart.order.service.OrderPersistenceService;
 import com.smart.order.infrastructure.messaging.OrderExpirationListener;
 import com.smart.order.infrastructure.po.OrderEntity;
 import com.smart.order.service.OrderExpirationService;
@@ -41,6 +45,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -55,7 +60,10 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -64,6 +72,8 @@ import static org.mockito.Mockito.when;
 @TestPropertySource(properties = {
         "order.payment-timeout=PT5S",
         "order.expiration.scan-delay-ms=600000",
+        "order.inventory-recovery.scan-delay-ms=600000",
+        "order.inventory-recovery.initial-delay-ms=600000",
         "order.payment-recovery.enabled=false",
         "security.internal.token=integration-internal-token"
 })
@@ -76,9 +86,15 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
     private ProductClient productClient;
     @MockitoBean
     private UserClient userClient;
+    @MockitoSpyBean
+    private OrderPersistenceService orderPersistenceService;
 
     @Autowired
     private OrderService orderService;
+    @Autowired
+    private OrderInventoryRecoveryService orderInventoryRecoveryService;
+    @Autowired
+    private OrderInventoryRecoveryMapper orderInventoryRecoveryMapper;
     @Autowired
     private PaymentService paymentService;
     @Autowired
@@ -272,6 +288,62 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
     }
 
     @Test
+    void shouldPersistAndRetryInventoryReleaseWhenOrderCreationFails() {
+        long memberId = 110L;
+        addCartItem(memberId, 1);
+        doThrow(new IllegalStateException("模拟订单保存失败"))
+                .when(orderPersistenceService).save(any(), anyList(), anyList());
+        INVENTORY_STUB.setFailReleases(true);
+
+        assertThrows(IllegalStateException.class, () -> orderService.create(
+                memberId, new CreateOrderRequest(10L, "CREATE-RECOVERY-ORDER")
+        ));
+
+        OrderInventoryRecoveryEntity recovery = orderInventoryRecoveryMapper.selectOne(null);
+        assertEquals("RETRY", recovery.getStatus());
+        assertEquals(1, recovery.getRetryCount());
+        assertEquals(1, INVENTORY_STUB.reservationCount(recovery.getOrderNo()));
+        assertEquals(0, orderMapper.selectCount(null));
+
+        INVENTORY_STUB.setFailReleases(false);
+        jdbcTemplate.update(
+                "UPDATE order_inventory_recovery SET next_retry_at = NOW(6) - INTERVAL 1 SECOND WHERE id = ?",
+                recovery.getId()
+        );
+        orderInventoryRecoveryService.recoverPending();
+
+        OrderInventoryRecoveryEntity recovered = orderInventoryRecoveryMapper.selectById(recovery.getId());
+        assertEquals("COMPLETED", recovered.getStatus());
+        assertEquals(0, INVENTORY_STUB.reservationCount(recovery.getOrderNo()));
+        assertEquals(1, INVENTORY_STUB.releaseCount(recovery.getOrderNo()));
+        assertEquals(0, orderMapper.selectCount(null));
+    }
+
+    @Test
+    void shouldRecoverStalePreparationWithoutOrder() {
+        String orderNo = "RECOVERY-CRASH";
+        INVENTORY_STUB.addReservation(new com.smart.inventory.api.dto.InventoryReserveRequest(
+                110L, orderNo, SKU_ID, 1
+        ));
+        orderInventoryRecoveryService.prepare(orderNo);
+        jdbcTemplate.update(
+                "UPDATE order_inventory_recovery SET next_retry_at = NOW(6) - INTERVAL 1 SECOND WHERE order_no = ?",
+                orderNo
+        );
+
+        orderInventoryRecoveryService.recoverPending();
+
+        OrderInventoryRecoveryEntity recovery = orderInventoryRecoveryMapper.selectOne(
+                Wrappers.lambdaQuery(OrderInventoryRecoveryEntity.class)
+                        .eq(OrderInventoryRecoveryEntity::getOrderNo, orderNo)
+        );
+        assertEquals("COMPLETED", recovery.getStatus());
+        assertEquals(0, INVENTORY_STUB.reservationCount(orderNo));
+        assertEquals(1, INVENTORY_STUB.releaseCount(orderNo));
+        assertEquals(0, orderMapper.selectCount(null));
+    }
+
+    @Test
     void shouldSupportPartialAfterSalesWithIndependentReviews() {
         long memberId = 105L;
         OrderResponse completed = createCompletedOrder(memberId, 3, "PARTIAL-AFTER-SALE");
@@ -448,6 +520,7 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
         jdbcTemplate.update("DELETE FROM after_sale");
         jdbcTemplate.update("DELETE FROM payment_record");
         jdbcTemplate.update("DELETE FROM order_item");
+        jdbcTemplate.update("DELETE FROM order_inventory_recovery");
         jdbcTemplate.update("DELETE FROM order_info");
         jdbcTemplate.update("DELETE FROM cart_item");
         INVENTORY_STUB.reset();

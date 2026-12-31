@@ -67,6 +67,7 @@ public class OrderService {
     private final OrderCancellationService orderCancellationService;
     private final OrderFulfillmentService orderFulfillmentService;
     private final OrderExpirationEventPublisher orderExpirationEventPublisher;
+    private final OrderInventoryRecoveryService orderInventoryRecoveryService;
     private final Duration paymentTimeout;
     private final ObjectMapper objectMapper;
 
@@ -84,6 +85,7 @@ public class OrderService {
             OrderCancellationService orderCancellationService,
             OrderFulfillmentService orderFulfillmentService,
             OrderExpirationEventPublisher orderExpirationEventPublisher,
+            OrderInventoryRecoveryService orderInventoryRecoveryService,
             @Value("${order.payment-timeout:PT15M}") Duration paymentTimeout,
             ObjectMapper objectMapper
     ) {
@@ -100,6 +102,7 @@ public class OrderService {
         this.orderCancellationService = orderCancellationService;
         this.orderFulfillmentService = orderFulfillmentService;
         this.orderExpirationEventPublisher = orderExpirationEventPublisher;
+        this.orderInventoryRecoveryService = orderInventoryRecoveryService;
         this.paymentTimeout = paymentTimeout;
         this.objectMapper = objectMapper;
     }
@@ -134,6 +137,7 @@ public class OrderService {
         }
         order.setTotalAmount(totalAmount);
         order.setTotalQuantity(totalQuantity);
+        orderInventoryRecoveryService.prepare(order.getOrderNo());
 
         try {
             for (OrderItemEntity item : items) {
@@ -158,6 +162,7 @@ public class OrderService {
             }
             throw exception;
         }
+        orderInventoryRecoveryService.complete(order.getOrderNo());
         orderExpirationEventPublisher.publish(order);
         return detail(memberId, order.getId());
     }
@@ -333,10 +338,10 @@ public class OrderService {
 
     private void releaseAfterFailure(String orderNo, RuntimeException originalException) {
         try {
-            remoteCallExecutor.run(() -> inventoryClient.release(orderNo), "库存服务");
+            orderInventoryRecoveryService.requireRelease(orderNo);
         } catch (RuntimeException releaseException) {
             originalException.addSuppressed(releaseException);
-            log.error("订单 {} 创建失败，库存释放需要重试", orderNo, releaseException);
+            log.error("订单 {} 创建失败，库存释放恢复记录写入失败", orderNo, releaseException);
         }
     }
 

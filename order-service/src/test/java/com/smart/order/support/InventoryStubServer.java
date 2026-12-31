@@ -30,6 +30,7 @@ public final class InventoryStubServer implements AutoCloseable {
     private final List<String> deductionRequests = new CopyOnWriteArrayList<>();
     private final List<InventoryRestockRequest> restockRequests = new CopyOnWriteArrayList<>();
     private final AtomicBoolean failReservations = new AtomicBoolean();
+    private final AtomicBoolean failReleases = new AtomicBoolean();
 
     public InventoryStubServer() {
         try {
@@ -54,10 +55,28 @@ public final class InventoryStubServer implements AutoCloseable {
         deductionRequests.clear();
         restockRequests.clear();
         failReservations.set(false);
+        failReleases.set(false);
     }
 
     public void setFailReservations(boolean fail) {
         failReservations.set(fail);
+    }
+
+    public void setFailReleases(boolean fail) {
+        failReleases.set(fail);
+    }
+
+    public long reservationCount(String orderNo) {
+        return reservations.getOrDefault(orderNo, List.of()).size();
+    }
+
+    public void addReservation(InventoryReserveRequest request) {
+        reserveRequests.add(request);
+        reservations.compute(request.orderNo(), (orderNo, existing) -> {
+            List<InventoryReserveRequest> items = existing == null ? new ArrayList<>() : existing;
+            items.add(request);
+            return items;
+        });
     }
 
     public long reserveCount() {
@@ -103,9 +122,13 @@ public final class InventoryStubServer implements AutoCloseable {
                 reserve(exchange);
             } else if ("DELETE".equals(method) && path.startsWith("/api/internal/inventory/reservations/")) {
                 String orderNo = path.substring("/api/internal/inventory/reservations/".length());
-                reservations.remove(orderNo);
-                releasedOrders.add(orderNo);
-                exchange.sendResponseHeaders(200, -1);
+                if (failReleases.get()) {
+                    exchange.sendResponseHeaders(503, -1);
+                } else {
+                    reservations.remove(orderNo);
+                    releasedOrders.add(orderNo);
+                    exchange.sendResponseHeaders(200, -1);
+                }
             } else if ("POST".equals(method) && path.endsWith("/deduction")) {
                 String orderNo = path.substring(
                         "/api/internal/inventory/reservations/".length(),
