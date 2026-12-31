@@ -9,6 +9,10 @@ order:
     scan-delay-ms: 60000
     initial-delay-ms: 60000
     batch-size: 100
+    completed-retention-days: 30
+    cleanup-batch-size: 1000
+    cleanup-delay-ms: 3600000
+    cleanup-initial-delay-ms: 300000
   after-sale-recovery:
     enabled: true
     stale-after: PT1M

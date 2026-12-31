@@ -349,6 +349,33 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
     }
 
     @Test
+    void shouldCleanupOnlyExpiredCompletedInventoryRecoveries() {
+        orderInventoryRecoveryService.prepare("RECOVERY-OLD-COMPLETED");
+        orderInventoryRecoveryService.prepare("RECOVERY-OLD-PENDING");
+        jdbcTemplate.update(
+                "UPDATE order_inventory_recovery SET status='COMPLETED', updated_at=NOW(6)-INTERVAL 31 DAY, "
+                        + "next_retry_at=NOW(6)-INTERVAL 31 DAY WHERE order_no=?",
+                "RECOVERY-OLD-COMPLETED"
+        );
+        jdbcTemplate.update(
+                "UPDATE order_inventory_recovery SET status='PENDING', updated_at=NOW(6)-INTERVAL 31 DAY, "
+                        + "next_retry_at=NOW(6)+INTERVAL 1 DAY WHERE order_no=?",
+                "RECOVERY-OLD-PENDING"
+        );
+
+        orderInventoryRecoveryService.cleanupCompleted();
+
+        assertEquals(0, orderInventoryRecoveryMapper.selectCount(
+                Wrappers.lambdaQuery(OrderInventoryRecoveryEntity.class)
+                        .eq(OrderInventoryRecoveryEntity::getStatus, "COMPLETED")
+        ));
+        assertEquals(1, orderInventoryRecoveryMapper.selectCount(
+                Wrappers.lambdaQuery(OrderInventoryRecoveryEntity.class)
+                        .eq(OrderInventoryRecoveryEntity::getStatus, "PENDING")
+        ));
+    }
+
+    @Test
     void shouldSupportPartialAfterSalesWithIndependentReviews() {
         long memberId = 105L;
         OrderResponse completed = createCompletedOrder(memberId, 3, "PARTIAL-AFTER-SALE");

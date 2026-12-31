@@ -34,6 +34,12 @@ public class OrderInventoryRecoveryService {
     private final RedissonClient redissonClient;
     private final int batchSize;
 
+    @Value("${order.inventory-recovery.completed-retention-days:30}")
+    private int completedRetentionDays = 30;
+
+    @Value("${order.inventory-recovery.cleanup-batch-size:1000}")
+    private int cleanupBatchSize = 1000;
+
     public OrderInventoryRecoveryService(
             OrderInventoryRecoveryMapper recoveryMapper,
             OrderMapper orderMapper,
@@ -108,6 +114,26 @@ public class OrderInventoryRecoveryService {
                 } catch (RuntimeException exception) {
                     log.warn("订单 {} 的库存恢复失败，将在下次扫描时重试", recovery.getOrderNo(), exception);
                 }
+            }
+        });
+    }
+
+    @Scheduled(
+            fixedDelayString = "${order.inventory-recovery.cleanup-delay-ms:3600000}",
+            initialDelayString = "${order.inventory-recovery.cleanup-initial-delay-ms:300000}"
+    )
+    public void cleanupCompleted() {
+        runWithLock(() -> {
+            int deleted = recoveryMapper.delete(
+                    Wrappers.lambdaQuery(OrderInventoryRecoveryEntity.class)
+                            .eq(OrderInventoryRecoveryEntity::getStatus, "COMPLETED")
+                            .lt(OrderInventoryRecoveryEntity::getUpdatedAt,
+                                    LocalDateTime.now().minusDays(completedRetentionDays))
+                            .last("LIMIT " + cleanupBatchSize)
+            );
+            if (deleted > 0) {
+                log.info("Removed {} completed order inventory recovery records older than {} days",
+                        deleted, completedRetentionDays);
             }
         });
     }

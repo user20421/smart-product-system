@@ -68,6 +68,10 @@ spring:
     username: ${RABBITMQ_USER:smart_admin}
     password: ${RABBITMQ_PASSWORD:Rabbit@123456}
     virtual-host: ${RABBITMQ_VHOST:smart-product}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
         default-requeue-rejected: false
@@ -108,6 +112,10 @@ order:
     scan-delay-ms: ${ORDER_INVENTORY_RECOVERY_SCAN_DELAY_MS:60000}
     initial-delay-ms: ${ORDER_INVENTORY_RECOVERY_INITIAL_DELAY_MS:60000}
     batch-size: ${ORDER_INVENTORY_RECOVERY_BATCH_SIZE:100}
+    completed-retention-days: ${ORDER_INVENTORY_RECOVERY_COMPLETED_RETENTION_DAYS:30}
+    cleanup-batch-size: ${ORDER_INVENTORY_RECOVERY_CLEANUP_BATCH_SIZE:1000}
+    cleanup-delay-ms: ${ORDER_INVENTORY_RECOVERY_CLEANUP_DELAY_MS:3600000}
+    cleanup-initial-delay-ms: ${ORDER_INVENTORY_RECOVERY_CLEANUP_INITIAL_DELAY_MS:300000}
   after-sale-recovery:
     enabled: ${ORDER_AFTER_SALE_RECOVERY_ENABLED:true}
     stale-after: ${ORDER_AFTER_SALE_RECOVERY_STALE_AFTER:PT1M}
