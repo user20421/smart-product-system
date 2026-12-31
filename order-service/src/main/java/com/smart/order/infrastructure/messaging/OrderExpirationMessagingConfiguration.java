@@ -5,6 +5,8 @@ import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,6 +19,11 @@ public class OrderExpirationMessagingConfiguration {
     public static final String CANCEL_EXCHANGE = "order.payment.cancel.exchange";
     public static final String CANCEL_QUEUE = "order.payment.expiration.cancel";
     public static final String CANCEL_ROUTING_KEY = "order.payment.expiration.cancel";
+
+    @Bean
+    public RabbitAdmin rabbitAdmin(ConnectionFactory connectionFactory) {
+        return new RabbitAdmin(connectionFactory);
+    }
 
     @Bean
     public DirectExchange delayExchange() {

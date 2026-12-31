@@ -82,6 +82,12 @@ spring:
           uri: lb://inventory-service
           predicates:
             - Path=/api/admin/inventory/**,/api/admin/warehouses/**
+        - id: catalog-reindex
+          uri: lb://catalog-service
+          predicates:
+            - Path=/api/admin/products/reindex
+          metadata:
+            response-timeout: 300000
         - id: catalog-service
           uri: lb://catalog-service
           predicates:
@@ -106,6 +112,9 @@ security:
     secret: ${JWT_SECRET:SmartProductLocalJwtSecret2026!ChangeMe}
     issuer: smart-product-system
     audience: smart-product-ui
+
+maintenance:
+  enabled: ${MAINTENANCE_ENABLED:false}
 
 management:
   endpoints:

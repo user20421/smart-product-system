@@ -12,8 +12,8 @@
 - 用户角色：仅保留一个固定管理员账号 `admin` 和多个普通会员，不开放新增管理员；`V6` 迁移删除 `viewer` 账号、角色及其权限关联，既有历史迁移脚本保持不变。
 - 超时取消：RabbitMQ TTL + 死信队列触发取消，数据库定时扫描兜底，状态 CAS 和库存流水保证幂等。
 - 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
-- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
-- Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；MySQL 模式直接查询最新商品数据，不生成搜索事件。
+- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。每次商品更新必须强制刷新 `updated_at`，避免上下架与删除事件共用版本导致删除后无法回写。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
+- Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；消费者连续重试失败后进入 `product.search.dead-letter.queue`，避免异常消息被直接丢弃。管理员可调用 `POST /api/admin/products/reindex` 重新声明 RabbitMQ 拓扑并从 MySQL 生成全量商品事件，订单延迟消息发送失败也会重建拓扑并重试一次，仍失败则由数据库扫描取消。MySQL 模式直接查询最新商品数据，不生成搜索事件。
 - 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、Redisson 自动续期锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
 - Sentinel：Dashboard 监听本机 `8858`，规则通过 Nacos `SENTINEL_GROUP` 持久化；登录与注册接口默认限流 `5 QPS`，库存服务按异常比例熔断。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
@@ -125,6 +125,15 @@ python deploy/dev-data/rebuild.py cleanup
 - `PromotionCacheRedisFailureIntegrationTest` 使用独立 Redis 容器实际停止并重启服务，验证锁丢失后另一客户端可获得同一把锁，同时原缓存加载仍正确返回，恢复后的缓存也可正常命中。Redisson 续期失败不会自动中断业务方法，订单状态、支付幂等、库存约束、Outbox 与 ES 外部版本继续保证最终结果。
 - Redis 故障专项同时验证：会话丢失返回 `401` 并由前端引导重新登录，Redis 连接异常返回 `503`；消费标记写失败会重试索引操作，解锁失败不会撤销已完成的支付恢复或 Outbox 发布，AI 操作预览丢失后不会执行加购。相关 37 项专项与业务回归测试已通过。
 
+## RabbitMQ 故障恢复
+
+- 商品搜索交换机和主队列、死信交换机与死信队列均为 durable，业务消息使用持久化投递。新环境由商品服务启动初始化自动声明。
+- 已有旧版 `product.search.queue` 没有死信参数，不能直接重新声明。先确认消息已经消费或补偿，再执行 `bash deploy/rabbitmq/configure-product-search.sh`；脚本只删除消息数为 0 的旧队列并设置兼容策略，有消息时会拒绝操作。随后重启商品服务或调用重建接口。
+- Broker 暂时不可用时，商品 Outbox 保持 `PENDING` 或 `RETRY`，恢复后自动发布。管理员也可调用 `POST /api/admin/products/reindex`，重新声明队列与交换机并从 MySQL 全量重建商品事件；该路由单独设置 `response-timeout: 300000`（300 秒，毫秒值），避免普通查询的 10 秒限制中断补偿。
+- 队列、交换机或 Broker 数据全部丢失时，先恢复 RabbitMQ，再调用重建接口；订单超时取消和支付恢复由数据库扫描兜底，不能仅依赖 Broker 中是否还保留消息。
+- 死信队列中的消息需要结合事件 ID、商品 ID 和 Outbox 记录排查。排除 ES、Redis 或数据格式问题后，通过全量重建生成新事件，不能无检查地反复投递同一毒消息。
+- 已实测 Broker 停止时 Outbox 进入 `RETRY`、恢复后自动发布；删除商品和订单队列及交换机后均可重建。全量重建通过 Gateway 成功生成 12030 个商品事件，`response-timeout: 300000` 生效，订单测试数据已取消并释放库存。
+
 ## MySQL 主从、备份与人工切换
 
 - 主库 `localhost:3306` 负责所有写入及订单、库存、支付、售后等强一致查询；从库 `localhost:3307` 只承担 MySQL 模式下的商品搜索、分类树和品牌列表。商品完整详情及 SKU 数据仍从主库加载。
@@ -165,7 +174,7 @@ docker exec <空MySQL容器名> mysql -uroot -p"<root密码>" -e "SELECT COUNT(*
 
 ### 主库故障的人工切换
 
-1. 记录故障时间、主从 binlog 文件与位点、复制错误和业务日志。停止六个应用的写入入口；容器部署可停止 `gateway`、`ai-service`、`order-service`、`inventory-service`、`catalog-service` 和 `user-service`，本地进程则逐个停止。
+1. 记录故障时间、主从 binlog 文件与位点、复制错误和业务日志。先执行 `python deploy/nacos/set_maintenance.py enable`，Gateway 会对业务请求返回 `503 SYSTEM_MAINTENANCE`，健康检查仍保持可用。再停止 `ai-service`、`order-service`、`inventory-service`、`catalog-service` 和 `user-service` 的写入入口，本地进程则逐个停止。
 2. 在主库仍可访问时执行 `SHOW BINARY LOG STATUS`，与从库 `SHOW REPLICA STATUS` 的 `Relay_Source_Log_File`、`Exec_Source_Log_Pos` 对照。只有确认从库已应用全部已提交数据后才能提升；无法追平时先评估缺失 binlog，不能强行当作无数据丢失。
 3. 在待提升的从库执行以下命令，并保留输出：
 
@@ -176,7 +185,7 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 4. 将六个应用的 `MYSQL_HOST`、`MYSQL_PORT` 指向新主库，核验业务账号权限后重启。此时不要让旧主库继续接收写入，避免双主误写。
 5. 原主库修复后清空其不一致数据，以新主库备份重新建立从库，不能直接启动旧复制链路。新从库使用备份中的位点执行 `CHANGE REPLICATION SOURCE TO`，并保留 `GET_SOURCE_PUBLIC_KEY=1` 以支持本地 `caching_sha2_password` 认证。
 6. 将商品服务的 `MYSQL_REPLICA_HOST` 指向新从库，恢复应用，复核搜索、下单、支付、取消、退款和库存对账。没有可用新从库前设置 `MYSQL_REPLICA_ENABLED=false`，由新主库承担全部查询；新从库就绪后再开启。
-7. 自动主库选举和切换暂未引入；人工切换必须保留位点、命令输出和应用日志，以便定位并修复一致性问题。
+7. 业务验证通过后执行 `python deploy/nacos/set_maintenance.py disable` 恢复访问，并再次检查所有服务健康。自动主库选举和切换暂未引入；人工切换必须保留位点、命令输出和应用日志，以便定位并修复一致性问题。
 
 ### Redisson 锁边界
 

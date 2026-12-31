@@ -18,7 +18,7 @@ public class AuditMetaObjectHandler implements MetaObjectHandler {
 
     @Override
     public void updateFill(MetaObject metaObject) {
-        strictUpdateFill(metaObject, "updatedAt", LocalDateTime.class, LocalDateTime.now());
-        strictUpdateFill(metaObject, "updatedBy", Long.class, 0L);
+        metaObject.setValue("updatedAt", LocalDateTime.now());
+        metaObject.setValue("updatedBy", 0L);
     }
 }

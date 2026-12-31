@@ -20,7 +20,7 @@ import com.smart.product.infrastructure.po.ProductSkuEntity;
 import com.smart.product.service.ObjectStorageService;
 import com.smart.product.service.ProductOutboxPublisher;
 import com.smart.product.service.ProductService;
-import com.smart.search.config.ProductSearchIndexInitializer;
+import com.smart.product.config.ProductRabbitConfig;
 import com.smart.search.infrastructure.elasticsearch.ProductSearchRepository;
 import com.smart.search.infrastructure.messaging.ProductEventMessage;
 import com.smart.search.infrastructure.messaging.ProductSearchListener;
@@ -97,8 +97,6 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
     @Autowired
     private ProductSearchRepository productSearchRepository;
     @Autowired
-    private ProductSearchIndexInitializer productSearchIndexInitializer;
-    @Autowired
     private CategoryMapper categoryMapper;
     @Autowired
     private BrandMapper brandMapper;
@@ -143,12 +141,23 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
             ).total());
         });
 
-        productService.offShelf(product.id(), onShelf.version());
+        ProductResponse offShelf = productService.offShelf(product.id(), onShelf.version());
+        assertTrue(offShelf.updatedAt().isAfter(onShelf.updatedAt()));
         productOutboxPublisher.publishPending();
 
         await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> {
             assertTrue(productSearchRepository.findById(product.id()).isEmpty());
             assertEquals(0, productSearchService.search(
+                    1, 10, product.spuNo(), null, null, null, null, null, null
+            ).total());
+        });
+
+        ProductResponse restored = productService.onShelf(product.id(), offShelf.version());
+        assertTrue(restored.updatedAt().isAfter(offShelf.updatedAt()));
+        productOutboxPublisher.publishPending();
+        await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertTrue(productSearchRepository.findById(product.id()).isPresent());
+            assertEquals(1, productSearchService.search(
                     1, 10, product.spuNo(), null, null, null, null, null, null
             ).total());
         });
@@ -234,8 +243,12 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
         ProductResponse product = createProductWithSku("ES 启动补偿商品");
         productService.onShelf(product.id(), product.version());
         productSearchRepository.deleteAll();
+        rabbitTemplate.execute(channel -> {
+            channel.queueDelete(ProductRabbitConfig.QUEUE);
+            return null;
+        });
 
-        productSearchIndexInitializer.run(null);
+        productService.reindexAll();
         productOutboxPublisher.publishPending();
 
         await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() -> {
@@ -246,8 +259,35 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
         });
     }
 
+    @Test
+    void shouldMoveFailedMessageToDeadLetterQueue() throws Exception {
+        ProductEventMessage event = event(
+                System.currentTimeMillis() + 2, "死信保存商品", "ON_SHELF", Instant.now(), "event-dead-letter"
+        );
+        doThrow(new IllegalStateException("Persistent Elasticsearch outage"))
+                .when(productSearchService).upsert(any());
+        try {
+            rabbitTemplate.convertAndSend(
+                    "product.events.exchange", "product.upsert", objectMapper.writeValueAsString(event)
+            );
+
+            await().atMost(java.time.Duration.ofSeconds(20)).untilAsserted(() -> {
+                var message = rabbitTemplate.receive(ProductRabbitConfig.DEAD_LETTER_QUEUE, 100);
+                assertTrue(message != null);
+                String payload = new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8);
+                assertTrue(payload.contains(event.eventId()));
+            });
+        } finally {
+            doCallRealMethod().when(productSearchService).upsert(any());
+        }
+    }
+
     @AfterEach
     void cleanTestData() {
+        rabbitTemplate.execute(channel -> {
+            channel.queuePurge(ProductRabbitConfig.DEAD_LETTER_QUEUE);
+            return null;
+        });
         productSearchRepository.deleteAll();
         redis.clear();
         jdbcTemplate.update("DELETE FROM product_sku_spec");

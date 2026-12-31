@@ -21,6 +21,8 @@ import com.smart.product.infrastructure.po.BrandEntity;
 import com.smart.product.infrastructure.po.CategoryEntity;
 import com.smart.product.infrastructure.po.ProductSkuEntity;
 import com.smart.product.infrastructure.po.ProductSpuEntity;
+import com.smart.search.config.ProductSearchIndexInitializer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,7 @@ public class ProductService {
     private final BrandMapper brandMapper;
     private final ProductDomainService productDomainService;
     private final ProductEventService productEventService;
+    private final ObjectProvider<ProductSearchIndexInitializer> productSearchIndexInitializer;
 
     public ProductService(
             ProductSpuMapper productSpuMapper,
@@ -49,7 +52,8 @@ public class ProductService {
             CategoryMapper categoryMapper,
             BrandMapper brandMapper,
             ProductDomainService productDomainService,
-            ProductEventService productEventService
+            ProductEventService productEventService,
+            ObjectProvider<ProductSearchIndexInitializer> productSearchIndexInitializer
     ) {
         this.productSpuMapper = productSpuMapper;
         this.productSkuMapper = productSkuMapper;
@@ -57,6 +61,7 @@ public class ProductService {
         this.brandMapper = brandMapper;
         this.productDomainService = productDomainService;
         this.productEventService = productEventService;
+        this.productSearchIndexInitializer = productSearchIndexInitializer;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -190,7 +195,8 @@ public class ProductService {
 
     @Transactional(rollbackFor = Exception.class)
     public int reindexAll() {
-        return productEventService.recordAllProducts();
+        ProductSearchIndexInitializer initializer = productSearchIndexInitializer.getIfAvailable();
+        return initializer == null ? 0 : initializer.rebuild();
     }
 
     private ProductResponse toResponse(ProductSpuEntity entity) {
