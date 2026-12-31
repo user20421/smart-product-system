@@ -188,6 +188,8 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 6. 将商品服务的 `MYSQL_REPLICA_HOST` 指向新从库，恢复应用，复核搜索、下单、支付、取消、退款和库存对账。没有可用新从库前设置 `MYSQL_REPLICA_ENABLED=false`，由新主库承担全部查询；新从库就绪后再开启。
 7. 业务验证通过后执行 `python deploy/nacos/set_maintenance.py disable` 恢复访问，并再次检查所有服务健康。自动主库选举和切换暂未引入；人工切换必须保留位点、命令输出和应用日志，以便定位并修复一致性问题。
 
+本次演练已生成 227100402 字节备份，核对主从位点后提升从库，在新主库上完成下单、取消和库存释放，再切回原主库及原主从关系。两个方向的复制均追平，四个业务库的数据计数一致，维护模式开启和关闭均通过真实请求验证。
+
 ### Redisson 锁边界
 
 - 使用官方 `redisson-spring-boot-starter 4.9.0`，匹配 Spring Boot 3.5 的 `redisson-spring-data-35`，复用各服务现有 `spring.data.redis` 配置。
