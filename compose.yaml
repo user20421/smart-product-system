@@ -61,8 +61,6 @@ services:
       - --binlog-format=ROW
       - --binlog-expire-logs-seconds=604800
       - --relay-log=5c9407224264-relay-bin
-      - --read-only=ON
-      - --super-read-only=ON
     ports:
       - "127.0.0.1:3307:3306"
     volumes:

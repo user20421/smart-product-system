@@ -57,7 +57,7 @@
 
 ## 恢复开发
 
-1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL 主库与从库、Redis、RabbitMQ、Nacos 和 Elasticsearch，不启动 MinIO、SkyWalking 和 Sentinel；已有容器也可用 `docker compose start` 启动。Seata 已移除，当前业务不依赖 Seata。
+1. 在后端目录执行 `docker compose up -d` 启动基础设施，默认启动 MySQL 主库与从库、Redis、RabbitMQ、Nacos 和 Elasticsearch，不启动 MinIO、SkyWalking 和 Sentinel；已有容器也可用 `docker compose start` 启动。新环境首次启动后执行 `python deploy/mysql/configure_replica.py`，初始化复制并启用从库只读保护；已有复制只负责启动和检查，不重置位点。Seata 已移除，当前业务不依赖 Seata。
 2. 直接使用 `java -jar <可执行JAR路径>` 启动六个业务服务，例如 `java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar`。商品服务默认使用 Elasticsearch 搜索，设置 `SEARCH_BACKEND=mysql` 时切换为 MySQL；也可执行 `bash deploy/search/start-catalog.sh`，由脚本根据 `SEARCH_BACKEND` 自动启停 ES，设置 `SEARCH_BACKEND=elasticsearch` 时启用 ES。
 3. 需要 SkyWalking 时，执行 `docker compose --profile observability up -d skywalking-oap skywalking-ui`，再执行 `bash deploy/skywalking/prepare-agent.sh` 准备 Agent `9.8.0`，使用 `bash deploy/skywalking/start-with-agent.sh <服务名> <可执行JAR路径>` 启动需要追踪的服务。
 4. 在前端目录执行 `npm run dev`。
@@ -106,7 +106,7 @@ python deploy/dev-data/rebuild.py cleanup
 - 2026-12-30 分档实测结果：20/1000 用户与请求数为 380.68 req/s、30/1500 为 419.77 req/s、50/2500 为 672.85 req/s、80/4000 为 622.51 req/s、100/5000 为 800.14 req/s、150/7500 为 807.41 req/s，各档错误率均为 0%。150 用户平均响应升至 175.04ms、P95 为 203.81ms，已出现吞吐平台与延迟增长。
 - 50 用户连续三轮错误率均为 0%，吞吐量为 672.85、757.63、861.49 req/s，P95 为 98.72、75.41、77.14ms。后续 40 用户三轮对比错误率同样为 0%，吞吐量为 889.22、912.83、882.92 req/s，P95 降至 49.68、50.26、57.93ms，因此将 40 用户调整为日常基准。50 及更高档位仅用于探索瓶颈，错误率超过 1%、P95 超过 3000ms 或本机明显卡顿时停止升档。
 - 2026-12-31 MySQL 主从只读路径实测三轮错误率均为 0%，吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms。该结果包含从库复制状态检查、从库页查询以及主库完整商品载荷加载，不与此前 ES 路径数据直接等价比较。
-- 本轮工程与运维优化完成后，默认 ES 路径三轮错误率均为 0%，吞吐量为 443.83、699.47、898.58 req/s，P95 为 170.66、90.98、75.00ms。业务对账确认 12000 个开发商品、20000 笔开发订单及 52668 条库存流水均无孤儿记录、负库存或库存不匹配。
+- 本轮工程与运维优化完成后，默认 ES 路径三轮错误率均为 0%，吞吐量为 570.96、888.39、983.63 req/s，P95 为 108.12、66.31、57.86ms。业务对账确认 12000 个开发商品、20000 笔开发订单及 52668 条库存流水均无孤儿记录、负库存或库存不匹配。
 
 ## 分页设计
 
@@ -200,14 +200,14 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 
 ## 健康告警、备份与故障演练
 
-- `python deploy/ops/health_check.py` 检查六个基础容器、Redis 内存与淘汰策略、复制线程和延迟、Outbox 积压与保留清理、订单库存及售后恢复、RabbitMQ 队列、ES 和 Nacos；添加 `--apps` 后同时要求六个业务服务健康。
+- `python deploy/ops/health_check.py` 检查六个基础容器、Redis 内存与淘汰策略、复制线程和延迟、Outbox 积压与保留清理、订单库存及售后恢复、RabbitMQ 队列、ES 和 Nacos；添加 `--apps` 后同时要求六个业务服务健康。全容器部署时设置 `OPS_APP_CHECK_MODE=container`，直接读取各容器健康状态，不要求后端端口映射到宿主机。
 - 健康检查退出码为 `0`（无告警）、`1`（有警告）、`2`（有失败）。阈值通过 `OPS_REDIS_MEMORY_WARN_RATIO`、`OPS_REPLICA_LAG_WARN_SECONDS`、`OPS_OUTBOX_WARN`、`OPS_OUTBOX_AGE_WARN_SECONDS` 和 `OPS_RABBITMQ_BACKLOG_WARN` 调整，可将标准输出和退出码接入现有定时告警。
 - `python deploy/mysql/backup.py create` 使用一致性快照导出四个业务库并直接压缩为 `.sql.gz`，默认保留最近 7 份，只有新备份成功后才轮换旧文件。备份目录 `deploy/mysql/backups` 已忽略，不提交 Git；`BACKUP_RETENTION_COUNT` 可调整保留数量。
 - `python deploy/mysql/backup.py create --verify` 额外创建无宿主机端口、无持久卷的临时空 MySQL，导入最新备份并逐表比对四个业务库的记录数，结束后自动删除临时容器。`python deploy/mysql/backup.py verify` 验证最新备份，`--file` 可指定历史文件。恢复对账应在无业务写入的维护窗口执行，避免备份后的正常写入造成计数差异。
 - 可每日执行 `create`，每周在维护窗口执行 `create --verify`。备份不包含 MySQL 系统库账号，正式恢复时还需按部署环境重建业务和复制账号。
 - `python deploy/storage/backup.py create --verify` 备份本地商品图片目录并逐文件校验 SHA256，默认保留最近 7 份；`python deploy/storage/backup.py verify` 验证最新图片备份。图片目录通过 `STORAGE_LOCAL_DIR` 指定，备份目录通过 `STORAGE_BACKUP_DIR` 指定，`STORAGE_BACKUP_RETENTION_COUNT` 调整保留数量。备份与恢复验证文件均不提交 Git。
 - `python deploy/ops/fault_drill.py redis|rabbitmq|elasticsearch` 只展示演练计划；添加 `--execute` 才停止目标容器。脚本先检查 MySQL、六个应用和数据基线，RabbitMQ 有未处理消息时拒绝演练，随后开启维护模式、停止并恢复目标、核对业务数据。恢复成功才关闭维护模式，失败时保持维护状态供人工处理。
-- 最终验证备份为 21843069 字节，SHA256 为 `6bcebc4d9fd40ffc57fcb066f8cb7d2d12988701323fa35451c074c5545a0bb4`；空实例恢复后四个业务库 28 张表的记录数全部一致。Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
+- 最终验证备份为 402542 字节，SHA256 为 `6b81b2eb2afd7d9fb9ae187b7e714ac09bf2514b261ee074762749cfbd9499b2`；空实例恢复后四个业务库 28 张表的记录数全部一致。Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
 
 ```bash
 python deploy/ops/health_check.py --apps
@@ -269,7 +269,9 @@ NACOS_NAMESPACE=prod python deploy/nacos/publish.py --profile prod
 docker compose -f compose.yaml -f compose.deploy.yaml -f compose.prod.yaml up -d --build
 ```
 
-5. 使用 `python deploy/ops/health_check.py --apps` 检查基础设施和六个业务服务，再执行浏览器测试、`python deploy/load/load_test.py cursor --rounds 3` 及 `python deploy/mysql/backup.py create --verify`。本地干净环境验收前，先停止六个开发 JAR 和本项目旧基础容器，可用 `-p smart-product-prod-validation` 隔离新数据卷，原数据卷保留。
+5. 使用 `OPS_APP_CHECK_MODE=container python deploy/ops/health_check.py --apps` 检查基础设施和六个业务服务，再执行浏览器测试、`python deploy/load/load_test.py cursor --rounds 3` 及 `python deploy/mysql/backup.py create --verify`。本地干净环境验收前，先停止六个开发 JAR 和本项目旧基础容器，可用 `-p smart-product-prod-validation` 隔离新数据卷，原数据卷保留。
+
+仅在空库验收时，可执行 `python deploy/ops/seed_validation_data.py` 准备分类、品牌、仓库和管理员，再用 `deploy/dev-data/rebuild.py` 生成验收商品与订单；正式部署不要执行这些测试数据脚本。已实测生产 Profile、Nacos 鉴权、数据库初始化、主从复制、全部容器启动、索引重建、25 项浏览器测试、三轮压测和空实例备份恢复。
 
 ## 生产配置
 

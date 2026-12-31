@@ -27,7 +27,7 @@ create_app_user inventory_app "$INVENTORY_APP_PASSWORD" smart_product_inventory
 create_app_user order_app "$ORDER_APP_PASSWORD" smart_product_order
 
 escaped_readonly_password=$(escape_literal "$READONLY_APP_PASSWORD")
-mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "CREATE USER IF NOT EXISTS 'readonly_app'@'%' IDENTIFIED BY '${escaped_readonly_password}'; ALTER USER 'readonly_app'@'%' IDENTIFIED BY '${escaped_readonly_password}'; GRANT SELECT, SHOW REPLICA STATUS ON *.* TO 'readonly_app'@'%';"
+mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "CREATE USER IF NOT EXISTS 'readonly_app'@'%' IDENTIFIED BY '${escaped_readonly_password}'; ALTER USER 'readonly_app'@'%' IDENTIFIED BY '${escaped_readonly_password}'; GRANT SELECT, REPLICATION CLIENT ON *.* TO 'readonly_app'@'%';"
 
 escaped_repl_password=$(escape_literal "$REPL_PASSWORD")
 mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "CREATE USER IF NOT EXISTS 'repl'@'%' IDENTIFIED BY '${escaped_repl_password}'; ALTER USER 'repl'@'%' IDENTIFIED BY '${escaped_repl_password}'; GRANT REPLICATION SLAVE ON *.* TO 'repl'@'%'; FLUSH PRIVILEGES;"

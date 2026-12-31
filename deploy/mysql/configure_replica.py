@@ -57,6 +57,8 @@ def main():
               f"SOURCE_LOG_POS={source_position}, GET_SOURCE_PUBLIC_KEY=1")
         print(f'已配置复制起点: {source_file}:{source_position}')
     mysql(REPLICA, 'START REPLICA')
+    mysql(REPLICA, 'SET GLOBAL read_only=ON')
+    mysql(REPLICA, 'SET GLOBAL super_read_only=ON')
     wait_until_ready()
 
 

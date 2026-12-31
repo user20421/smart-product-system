@@ -18,12 +18,12 @@ CONTAINERS = {
     'Nacos': 'smart-product-nacos',
 }
 APPS = {
-    'Gateway': 8080,
-    '商品服务': 8081,
-    '用户服务': 8082,
-    '库存服务': 8083,
-    '订单服务': 8087,
-    'AI 扩展服务': 8088,
+    'Gateway': ('smart-product-gateway', 8080),
+    '商品服务': ('smart-product-catalog-service', 8081),
+    '用户服务': ('smart-product-user-service', 8082),
+    '库存服务': ('smart-product-inventory-service', 8083),
+    '订单服务': ('smart-product-order-service', 8087),
+    'AI 扩展服务': ('smart-product-ai-service', 8088),
 }
 
 
@@ -222,13 +222,21 @@ def check_nacos(report):
 
 
 def check_apps(report):
-    for name, port in APPS.items():
-        def check(name=name, port=port):
-            health = http_json(f'http://127.0.0.1:{port}/actuator/health')
-            if health.get('status') == 'UP':
-                report.ok(name, 'UP')
+    container_mode = os.environ.get('OPS_APP_CHECK_MODE') == 'container'
+    for name, (container, port) in APPS.items():
+        def check(name=name, container=container, port=port):
+            if container_mode:
+                status = command(['docker', 'inspect', '--format', '{{.State.Health.Status}}', container])
+                if status == 'healthy':
+                    report.ok(name, status)
+                else:
+                    report.fail(name, f'容器状态={status}')
             else:
-                report.fail(name, json.dumps(health, ensure_ascii=False))
+                health = http_json(f'http://127.0.0.1:{port}/actuator/health')
+                if health.get('status') == 'UP':
+                    report.ok(name, 'UP')
+                else:
+                    report.fail(name, json.dumps(health, ensure_ascii=False))
         report.run(name, check)
 
 

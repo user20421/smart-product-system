@@ -1,5 +1,4 @@
 import argparse
-import base64
 import json
 import os
 import sys
@@ -11,19 +10,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def publish(server, namespace, group, data_id, content, content_type, auth_header):
+def publish(server, namespace, group, data_id, content, content_type, auth_fields):
     fields = {
         'dataId': data_id,
         'group': group,
         'content': content,
         'type': content_type,
+        **auth_fields,
     }
     if namespace:
         fields['tenant'] = namespace
     request = urllib.request.Request(
         server + '/nacos/v1/cs/configs',
         data=urllib.parse.urlencode(fields).encode('utf-8'),
-        headers={'Content-Type': 'application/x-www-form-urlencoded', **auth_header},
+        headers={'Content-Type': 'application/x-www-form-urlencoded'},
         method='POST',
     )
     try:
@@ -49,20 +49,19 @@ def main():
         server = 'http://' + server
     username = os.environ.get('NACOS_USERNAME')
     password = os.environ.get('NACOS_PASSWORD')
-    auth_header = {}
+    auth_fields = {}
     if username and password:
-        credentials = base64.b64encode(f'{username}:{password}'.encode('utf-8')).decode('ascii')
-        auth_header['Authorization'] = 'Basic ' + credentials
+        auth_fields = {'username': username, 'password': password}
 
     config_dir = ROOT / 'deploy' / 'nacos' / 'config' / args.profile
     for path in sorted(config_dir.glob('*.yaml')):
         publish(
             server, namespace, os.environ.get('NACOS_CONFIG_GROUP', 'DEFAULT_GROUP'),
-            path.name, path.read_text(encoding='utf-8'), 'yaml', auth_header
+            path.name, path.read_text(encoding='utf-8'), 'yaml', auth_fields
         )
     for path in sorted((ROOT / 'deploy' / 'sentinel' / 'rules').glob('*.json')):
         json.loads(path.read_text(encoding='utf-8'))
-        publish(server, namespace, 'SENTINEL_GROUP', path.name, path.read_text(encoding='utf-8'), 'json', auth_header)
+        publish(server, namespace, 'SENTINEL_GROUP', path.name, path.read_text(encoding='utf-8'), 'json', auth_fields)
 
 
 if __name__ == '__main__':
