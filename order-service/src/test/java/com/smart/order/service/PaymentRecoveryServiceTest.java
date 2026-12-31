@@ -82,4 +82,20 @@ class PaymentRecoveryServiceTest {
 
         verifyNoInteractions(orderMapper, paymentService);
     }
+
+    @Test
+    void shouldKeepRecoveredPaymentWhenUnlockFails() {
+        OrderEntity order = new OrderEntity();
+        order.setId(1L);
+        order.setMemberId(2L);
+        order.setOrderNo("ORD-1");
+        order.setStatus(OrderStatus.PAYING);
+        when(orderMapper.selectList(any())).thenReturn(List.of(order));
+        when(lock.isHeldByCurrentThread())
+                .thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("Redis unavailable"));
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> recoveryService.recoverStalePayments());
+
+        verify(paymentService).pay(eq(2L), eq(1L), eq(new PayOrderRequest("RECOVERY:ORD-1")));
+    }
 }

@@ -96,4 +96,28 @@ class AuthenticationFilterTest {
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exchange.getResponse().getStatusCode());
     }
+
+    @Test
+    void shouldRejectWhenSessionWasLost() {
+        GatewayJwtService jwtService = mock(GatewayJwtService.class);
+        ReactiveStringRedisTemplate redisTemplate = mock(ReactiveStringRedisTemplate.class);
+        ReactiveValueOperations<String, String> operations = mock(ReactiveValueOperations.class);
+        DecodedJWT jwt = mock(DecodedJWT.class);
+        when(jwtService.verify("valid-token")).thenReturn(jwt);
+        when(jwt.getId()).thenReturn("token-1");
+        when(jwt.getSubject()).thenReturn("1");
+        when(redisTemplate.opsForValue()).thenReturn(operations);
+        when(operations.get("auth:access:token-1")).thenReturn(Mono.empty());
+        AuthenticationFilter authenticationFilter = new AuthenticationFilter(
+                jwtService, redisTemplate, new ObjectMapper()
+        );
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/admin/products")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+        );
+
+        authenticationFilter.filter(exchange, ignored -> Mono.empty()).block();
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+    }
 }

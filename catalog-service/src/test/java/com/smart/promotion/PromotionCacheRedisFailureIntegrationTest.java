@@ -119,6 +119,10 @@ class PromotionCacheRedisFailureIntegrationTest {
 
             finishLoader.countDown();
             assertSame(expected, result.get(10, TimeUnit.SECONDS));
+            PromotionWindowResponse cached = service.get(startAt, () -> {
+                throw new AssertionError("恢复后的缓存未命中");
+            });
+            org.junit.jupiter.api.Assertions.assertEquals(expected, cached);
             secondLock.unlock();
         } finally {
             finishLoader.countDown();

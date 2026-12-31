@@ -88,6 +88,24 @@ class ProductOutboxPublisherTest {
         verifyNoInteractions(mapper);
     }
 
+    @Test
+    void shouldKeepPublishedEventWhenUnlockFails() {
+        ProductOutboxEntity event = event();
+        when(mapper.selectList(any())).thenReturn(List.of(event));
+        doAnswer(invocation -> {
+            CorrelationData data = invocation.getArgument(3);
+            data.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(anyString(), anyString(), anyString(), any(CorrelationData.class));
+        when(lock.isHeldByCurrentThread())
+                .thenThrow(new org.springframework.data.redis.RedisConnectionFailureException("Redis unavailable"));
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> publisher.publishPending());
+
+        assertEquals("PUBLISHED", event.getStatus());
+        assertNotNull(event.getPublishedAt());
+    }
+
     private ProductOutboxEntity event() {
         ProductOutboxEntity event = new ProductOutboxEntity();
         event.setEventId("event-1");

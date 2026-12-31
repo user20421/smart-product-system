@@ -71,4 +71,20 @@ class ProductSearchListenerTest {
 
         verify(valueOperations).setIfAbsent(CONSUMPTION_KEY, "1", Duration.ofDays(7));
     }
+
+    @Test
+    void shouldRetryIndexOperationWhenConsumptionMarkerFails() throws Exception {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        doThrow(new org.springframework.data.redis.RedisConnectionFailureException("Redis unavailable"))
+                .doReturn(true)
+                .when(valueOperations).setIfAbsent(CONSUMPTION_KEY, "1", Duration.ofDays(7));
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.data.redis.RedisConnectionFailureException.class,
+                () -> listener.onProductEvent(PAYLOAD)
+        );
+        listener.onProductEvent(PAYLOAD);
+
+        verify(productSearchService, org.mockito.Mockito.times(2)).upsert(any());
+    }
 }

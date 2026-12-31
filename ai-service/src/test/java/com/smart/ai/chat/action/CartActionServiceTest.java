@@ -190,6 +190,16 @@ class CartActionServiceTest {
         verify(orderCartClient, never()).addOnce(anyLong(), any());
     }
 
+    @Test
+    void shouldNotAddWhenActionWasLost() {
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.smart.common.exception.BusinessException.class,
+                () -> cartActionService.confirm(1001L, "conversation-1", "lost-action")
+        );
+
+        verify(orderCartClient, never()).addOnce(anyLong(), any());
+    }
+
     private void stubProductSearch() {
         when(storefrontProductClient.search(anyLong(), anyLong(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(ApiResponse.success(new PageResponse<>(List.of(product(UPDATED_AT)), 1, 1, 5, 1)));

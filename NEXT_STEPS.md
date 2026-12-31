@@ -122,7 +122,8 @@ python deploy/dev-data/rebuild.py cleanup
 - 分类和品牌公共缓存使用 30 分钟加随机 TTL，后台修改在事务提交后失效；删除失败每 5 秒重试，商品服务启动时也会清理旧缓存，防止 Redis 恢复后长期读取失效内容。抢购缓存继续使用短 TTL、抖动和互斥锁，且只加载 3 个候选活动商品。
 - Redis 故障时公共数据与抢购查询回源 MySQL。每个商品服务实例通过本地信号量限制每类回源最多 32 个并发、最多等待 200ms，可设置 `CATALOG_READ_MAX_CONCURRENT` 和 `CATALOG_READ_ACQUIRE_TIMEOUT_MS`；Sentinel 资源 `catalog:mysql:public`、`catalog:mysql:promotion` 继续提供分布式规则和限流，已验证阈值触发、HTTP 429、Nacos 动态规则和恢复。
 - 认证保持失败关闭：Gateway 的会话存储异常返回 `503 AUTH_SERVICE_UNAVAILABLE`，其他未处理的数据访问异常返回 `503 DATA_ACCESS_UNAVAILABLE`，不会仅凭 JWT 绕过会话校验。Redis 故障期间登录、退出及受保护业务可能不可用，未撤销会话保留到原 TTL。
-- `PromotionCacheRedisFailureIntegrationTest` 使用独立 Redis 容器实际停止并重启服务，验证锁丢失后另一客户端可获得同一把锁，同时原缓存加载仍正确返回。Redisson 续期失败不会自动中断业务方法，订单状态、支付幂等、库存约束、Outbox 与 ES 外部版本继续保证最终结果。
+- `PromotionCacheRedisFailureIntegrationTest` 使用独立 Redis 容器实际停止并重启服务，验证锁丢失后另一客户端可获得同一把锁，同时原缓存加载仍正确返回，恢复后的缓存也可正常命中。Redisson 续期失败不会自动中断业务方法，订单状态、支付幂等、库存约束、Outbox 与 ES 外部版本继续保证最终结果。
+- Redis 故障专项同时验证：会话丢失返回 `401` 并由前端引导重新登录，Redis 连接异常返回 `503`；消费标记写失败会重试索引操作，解锁失败不会撤销已完成的支付恢复或 Outbox 发布，AI 操作预览丢失后不会执行加购。相关 37 项专项与业务回归测试已通过。
 
 ## MySQL 主从、备份与人工切换
 
