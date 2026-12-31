@@ -17,6 +17,8 @@ services:
       - --server-id=1
       - --log-bin=mysql-bin
       - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=604800
+      - --relay-log=12e3a593c433-relay-bin
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
@@ -45,6 +47,8 @@ services:
       - --server-id=2
       - --log-bin=mysql-bin
       - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=604800
+      - --relay-log=5c9407224264-relay-bin
       - --read-only=ON
       - --super-read-only=ON
     ports:
@@ -135,7 +139,7 @@ services:
       start_period: 40s
 
   nacos:
-    image: nacos/nacos-server:v2.5.5
+    image: nacos/nacos-server:v3.0.3
     container_name: smart-product-nacos
     restart: unless-stopped
     environment:
@@ -143,12 +147,18 @@ services:
       MODE: standalone
       PREFER_HOST_MODE: hostname
       NACOS_AUTH_ENABLE: "false"
+      NACOS_CORE_AUTH_CONSOLE_ENABLED: "false"
+      NACOS_CORE_API_COMPATIBILITY_CONSOLE_ENABLED: "true"
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:-c21hcnQtcHJvZHVjdC1sb2NhbC1kZXZlbG9wbWVudC10b2tlbg==}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:-smart-product-local}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:-smart-product-local-identity}
       JVM_XMS: 256m
       JVM_XMX: 512m
       JVM_XMN: 128m
       JVM_MS: 128m
       JVM_MMS: 256m
     ports:
+      - "127.0.0.1:18080:8080"
       - "127.0.0.1:8848:8848"
       - "127.0.0.1:9848:9848"
       - "127.0.0.1:9849:9849"
@@ -156,7 +166,7 @@ services:
       - nacos-data:/home/nacos/data
       - nacos-logs:/home/nacos/logs
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness >/dev/null"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/v3/console/health/readiness >/dev/null"]
       interval: 10s
       timeout: 5s
       retries: 18
