@@ -43,3 +43,5 @@ Thumbs.db
 
 deploy/mysql/replica-init/
 deploy/mysql/backups/
+deploy/storage/backups/
+deploy/storage/work/
