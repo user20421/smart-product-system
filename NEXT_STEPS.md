@@ -106,7 +106,7 @@ python deploy/dev-data/rebuild.py cleanup
 - 2026-12-30 分档实测结果：20/1000 用户与请求数为 380.68 req/s、30/1500 为 419.77 req/s、50/2500 为 672.85 req/s、80/4000 为 622.51 req/s、100/5000 为 800.14 req/s、150/7500 为 807.41 req/s，各档错误率均为 0%。150 用户平均响应升至 175.04ms、P95 为 203.81ms，已出现吞吐平台与延迟增长。
 - 50 用户连续三轮错误率均为 0%，吞吐量为 672.85、757.63、861.49 req/s，P95 为 98.72、75.41、77.14ms。后续 40 用户三轮对比错误率同样为 0%，吞吐量为 889.22、912.83、882.92 req/s，P95 降至 49.68、50.26、57.93ms，因此将 40 用户调整为日常基准。50 及更高档位仅用于探索瓶颈，错误率超过 1%、P95 超过 3000ms 或本机明显卡顿时停止升档。
 - 2026-12-31 MySQL 主从只读路径实测三轮错误率均为 0%，吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms。该结果包含从库复制状态检查、从库页查询以及主库完整商品载荷加载，不与此前 ES 路径数据直接等价比较。
-- 全部故障专项完成后，默认 ES 路径最终三轮错误率均为 0%，吞吐量为 257.37、493.11、593.35 req/s，P95 为 261.36、123.55、104.34ms。业务对账确认 12000 个开发商品、20000 笔开发订单及 52668 条库存流水均无孤儿记录、负库存或库存不匹配。
+- 本轮工程与运维优化完成后，默认 ES 路径三轮错误率均为 0%，吞吐量为 588.32、816.39、1028.83 req/s，P95 为 103.26、73.17、66.68ms。业务对账确认 12000 个开发商品、20000 笔开发订单及 52668 条库存流水均无孤儿记录、负库存或库存不匹配。
 
 ## 分页设计
 
@@ -134,7 +134,7 @@ python deploy/dev-data/rebuild.py cleanup
 - Broker 暂时不可用时，商品 Outbox 保持 `PENDING` 或 `RETRY`，恢复后自动发布。管理员也可调用 `POST /api/admin/products/reindex`，重新声明队列与交换机并从 MySQL 全量重建商品事件；该路由单独设置 `response-timeout: 300000`（300 秒，毫秒值），避免普通查询的 10 秒限制中断补偿。
 - 队列、交换机或 Broker 数据全部丢失时，先恢复 RabbitMQ，再调用重建接口；订单超时取消和支付恢复由数据库扫描兜底，不能仅依赖 Broker 中是否还保留消息。
 - 死信队列中的消息需要结合事件 ID、商品 ID 和 Outbox 记录排查。排除 ES、Redis 或数据格式问题后，通过全量重建生成新事件，不能无检查地反复投递同一毒消息。
-- 已实测 Broker 停止时 Outbox 进入 `RETRY`、恢复后自动发布；删除商品和订单队列及交换机后均可重建。全量重建通过 Gateway 成功生成 12030 个商品事件，`response-timeout: 300000` 生效，订单测试数据已取消并释放库存。
+- 已实测 Broker 停止时 Outbox 进入 `RETRY`、恢复后自动发布；删除商品和订单队列及交换机后均可重建。全量重建通过 Gateway 成功生成 12030 个商品事件，`response-timeout: 300000` 生效，订单测试数据已取消并释放库存。本轮正常启动约 9 秒且未新增全量事件；手工全量重建接口约 16.19 秒生成 12030 个事件，队列全部消费确认后 ES 上架商品为 10826 个，本次验证产生的已发布事件已清理。
 
 ## MySQL 主从、备份与人工切换
 
@@ -206,7 +206,7 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 - `python deploy/mysql/backup.py create --verify` 额外创建无宿主机端口、无持久卷的临时空 MySQL，导入最新备份并逐表比对四个业务库的记录数，结束后自动删除临时容器。`python deploy/mysql/backup.py verify` 验证最新备份，`--file` 可指定历史文件。恢复对账应在无业务写入的维护窗口执行，避免备份后的正常写入造成计数差异。
 - 可每日执行 `create`，每周在维护窗口执行 `create --verify`。备份不包含 MySQL 系统库账号，正式恢复时还需按部署环境重建业务和复制账号。
 - `python deploy/ops/fault_drill.py redis|rabbitmq|elasticsearch` 只展示演练计划；添加 `--execute` 才停止目标容器。脚本先检查 MySQL、六个应用和数据基线，RabbitMQ 有未处理消息时拒绝演练，随后开启维护模式、停止并恢复目标、核对业务数据。恢复成功才关闭维护模式，失败时保持维护状态供人工处理。
-- 已实测备份压缩、空实例导入和四个业务库 27 张表的逐表对账，以及 Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
+- 最终验证备份为 21842828 字节，SHA256 为 `83f53f461735d075da035be47548fe562733a1a6cb37e0e50f8654dba6661618`；空实例恢复后四个业务库 27 张表的记录数全部一致。Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
 
 ```bash
 python deploy/ops/health_check.py --apps
@@ -217,7 +217,7 @@ python deploy/ops/fault_drill.py redis --execute
 
 ## 配置边界与 Nacos 发布
 
-- Nacos Server 与客户端统一使用 `3.0.3`，修复了 3.x 客户端的 `public` 与 2.x 服务端空命名空间不一致造成的每 200ms 重复配置推送。控制台地址为 `http://127.0.0.1:18080`，健康端点为 `/v3/console/health/readiness`。升级前备份位于 `deploy/nacos/backups`，不提交 Git。
+- Nacos Server 与客户端统一使用 `3.0.3`，修复了 3.x 客户端的 `public` 与 2.x 服务端空命名空间不一致造成的每 200ms 重复配置推送。控制台地址为 `http://127.0.0.1:18080`，健康端点为 `/v3/console/health/readiness`。升级前备份位于 `deploy/nacos/backups`，不提交 Git。两次主动配置变更各触发一次监听后，连续观察 1800 秒没有额外 `data-received`，期间完成了真实业务、备份和三类中间件停止恢复验证。
 - 本地 Nacos 仅绑定回环地址，客户端和控制台鉴权关闭，控制台兼容接口仅用于现有测试资源清理。容器必须配置 Base64 签名密钥和节点身份；本地默认值位于 Compose，部署环境通过 `NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY` 和 `NACOS_AUTH_IDENTITY_VALUE` 替换。
 - 各模块的 `application.yml` 只保留稳定框架配置、本地安全默认值和环境变量占位；`application-local.yml` 管理本地非敏感差异，Nacos 地址、端口和命名空间由本地启动环境提供。
 - 数据库、Redis、RabbitMQ、JWT、内部服务凭证和模型 API Key 均通过环境变量注入，不写入 Nacos 模板或提交新的明文凭据。本地已有默认值仅供开发使用。
