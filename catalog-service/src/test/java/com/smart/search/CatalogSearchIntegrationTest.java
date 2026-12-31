@@ -242,6 +242,8 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
     void shouldRebuildIndexFromCurrentMySqlProducts() {
         ProductResponse product = createProductWithSku("ES 启动补偿商品");
         productService.onShelf(product.id(), product.version());
+        productOutboxPublisher.publishPending();
+        verify(productSearchService, timeout(30000)).upsert(any());
         productSearchRepository.deleteAll();
         rabbitTemplate.execute(channel -> {
             channel.queueDelete(ProductRabbitConfig.QUEUE);

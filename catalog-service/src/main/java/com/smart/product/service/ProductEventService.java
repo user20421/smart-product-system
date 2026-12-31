@@ -10,6 +10,7 @@ import com.smart.search.infrastructure.messaging.ProductEventMessage;
 import com.smart.search.service.ProductSearchCountService;
 import com.smart.promotion.service.PromotionService;
 import org.springframework.beans.factory.annotation.Value;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,9 @@ public class ProductEventService {
     private final String searchBackend;
     private final PromotionService promotionService;
     private final ProductSearchCountService productSearchCountService;
+
+    @Value("${search.rebuild-batch-size:500}")
+    private int rebuildBatchSize = 500;
 
     public ProductEventService(
             ProductOutboxMapper productOutboxMapper,
@@ -55,13 +59,17 @@ public class ProductEventService {
         if (!isElasticsearch()) {
             return;
         }
+        recordProductEvent(productId, productPayloadFactory.getProduct(productId));
+    }
+
+    private void recordProductEvent(Long productId, ProductEventMessage.ProductPayload product) {
         String eventId = UUID.randomUUID().toString();
         ProductEventMessage event = new ProductEventMessage(
                 eventId,
                 "PRODUCT_UPSERT",
                 String.valueOf(productId),
                 Instant.now(),
-                productPayloadFactory.getProduct(productId)
+                product
         );
 
         ProductOutboxEntity outbox = new ProductOutboxEntity();
@@ -82,13 +90,26 @@ public class ProductEventService {
         if (!isElasticsearch()) {
             return 0;
         }
-        List<Long> productIds = productSpuMapper.selectList(null).stream()
-                .map(ProductSpuEntity::getId)
-                .toList();
-        for (Long productId : productIds) {
-            recordProductUpsert(productId);
+        promotionService.evictCurrentWindow();
+        productSearchCountService.evict();
+        int recorded = 0;
+        long lastId = 0;
+        while (true) {
+            List<ProductSpuEntity> products = productSpuMapper.selectList(
+                    Wrappers.lambdaQuery(ProductSpuEntity.class)
+                            .gt(ProductSpuEntity::getId, lastId)
+                            .orderByAsc(ProductSpuEntity::getId)
+                            .last("LIMIT " + Math.max(1, rebuildBatchSize))
+            );
+            if (products.isEmpty()) {
+                return recorded;
+            }
+            for (ProductEventMessage.ProductPayload product : productPayloadFactory.getProducts(products)) {
+                recordProductEvent(product.id(), product);
+                recorded++;
+            }
+            lastId = products.get(products.size() - 1).getId();
         }
-        return productIds.size();
     }
 
     private String serialize(ProductEventMessage event) {

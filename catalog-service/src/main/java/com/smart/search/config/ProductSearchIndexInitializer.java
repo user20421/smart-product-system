@@ -7,6 +7,7 @@ import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.IndexOperations;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import com.smart.product.service.ProductEventService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -17,29 +18,41 @@ public class ProductSearchIndexInitializer implements ApplicationRunner {
     private final ElasticsearchOperations elasticsearchOperations;
     private final ProductEventService productEventService;
     private final RabbitAdmin rabbitAdmin;
+    private final boolean rebuildOnStartup;
 
     public ProductSearchIndexInitializer(
             ElasticsearchOperations elasticsearchOperations,
             ProductEventService productEventService,
-            RabbitAdmin rabbitAdmin
+            RabbitAdmin rabbitAdmin,
+            @Value("${search.rebuild-on-startup:false}") boolean rebuildOnStartup
     ) {
         this.elasticsearchOperations = elasticsearchOperations;
         this.productEventService = productEventService;
         this.rabbitAdmin = rabbitAdmin;
+        this.rebuildOnStartup = rebuildOnStartup;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        rebuild();
+        boolean indexExists = prepareIndex();
+        if (rebuildOnStartup || !indexExists) {
+            productEventService.recordAllProducts();
+        }
     }
 
     public int rebuild() {
+        prepareIndex();
+        return productEventService.recordAllProducts();
+    }
+
+    private boolean prepareIndex() {
         rabbitAdmin.initialize();
         IndexOperations indexOperations = elasticsearchOperations.indexOps(ProductSearchDocument.class);
-        if (!indexOperations.exists()) {
+        boolean indexExists = indexOperations.exists();
+        if (!indexExists) {
             indexOperations.create();
         }
         indexOperations.putMapping(ProductSearchDocument.class);
-        return productEventService.recordAllProducts();
+        return indexExists;
     }
 }

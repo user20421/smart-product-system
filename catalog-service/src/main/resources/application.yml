@@ -124,6 +124,8 @@ catalog:
 search:
   backend: ${SEARCH_BACKEND:elasticsearch}
   index-name: ${SEARCH_INDEX_NAME:products}
+  rebuild-on-startup: ${SEARCH_REBUILD_ON_STARTUP:false}
+  rebuild-batch-size: ${SEARCH_REBUILD_BATCH_SIZE:500}
   consumption-key-prefix: ${SEARCH_CONSUMPTION_KEY_PREFIX:search:consumed:}
   count-key-prefix: ${SEARCH_COUNT_KEY_PREFIX:search:count:}
   replica:
@@ -136,6 +138,11 @@ search:
     max-lag-seconds: ${MYSQL_REPLICA_MAX_LAG_SECONDS:5}
   outbox:
     batch-size: ${SEARCH_OUTBOX_BATCH_SIZE:500}
+    retention-days: ${SEARCH_OUTBOX_RETENTION_DAYS:7}
+    cleanup-batch-size: ${SEARCH_OUTBOX_CLEANUP_BATCH_SIZE:1000}
+    max-cleanup-batches: ${SEARCH_OUTBOX_MAX_CLEANUP_BATCHES:50}
+    cleanup-interval-ms: ${SEARCH_OUTBOX_CLEANUP_INTERVAL_MS:3600000}
+    cleanup-initial-delay-ms: ${SEARCH_OUTBOX_CLEANUP_INITIAL_DELAY_MS:300000}
 
 promotion:
   selection-seed: ${PROMOTION_SELECTION_SEED:smart-product-promotion}

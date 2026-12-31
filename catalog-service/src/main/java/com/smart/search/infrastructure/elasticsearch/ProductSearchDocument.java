@@ -2,6 +2,7 @@ package com.smart.search.infrastructure.elasticsearch;
 
 import lombok.Data;
 import org.springframework.data.elasticsearch.annotations.Document;
+import org.springframework.data.elasticsearch.annotations.Setting;
 import org.springframework.data.elasticsearch.annotations.Field;
 import org.springframework.data.elasticsearch.annotations.FieldType;
 import org.springframework.data.elasticsearch.annotations.DateFormat;
@@ -14,6 +15,7 @@ import java.util.List;
 
 @Data
 @Document(indexName = "#{@environment.getProperty('search.index-name') ?: 'products'}", versionType = Document.VersionType.EXTERNAL_GTE)
+@Setting(shards = 1, replicas = 0)
 public class ProductSearchDocument {
 
     @Id

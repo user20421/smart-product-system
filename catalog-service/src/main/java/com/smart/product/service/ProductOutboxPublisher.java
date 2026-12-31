@@ -34,6 +34,15 @@ public class ProductOutboxPublisher {
     @Value("${search.outbox.batch-size:500}")
     private int batchSize = 500;
 
+    @Value("${search.outbox.retention-days:7}")
+    private long retentionDays = 7;
+
+    @Value("${search.outbox.cleanup-batch-size:1000}")
+    private int cleanupBatchSize = 1000;
+
+    @Value("${search.outbox.max-cleanup-batches:50}")
+    private int maxCleanupBatches = 50;
+
     public ProductOutboxPublisher(
             ProductOutboxMapper productOutboxMapper,
             RabbitTemplate rabbitTemplate,
@@ -96,6 +105,55 @@ public class ProductOutboxPublisher {
                     log.error("Failed to publish product event {}", event.getEventId(), exception);
                 }
             }
+        } finally {
+            unlockSafely(lock);
+        }
+    }
+
+    @Scheduled(
+            fixedDelayString = "${search.outbox.cleanup-interval-ms:3600000}",
+            initialDelayString = "${search.outbox.cleanup-initial-delay-ms:300000}"
+    )
+    public int cleanupPublished() {
+        RLock lock;
+        boolean locked;
+        try {
+            lock = redissonClient.getLock("catalog:product-outbox:cleanup:lock");
+            locked = lock.tryLock(0, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return 0;
+        } catch (RuntimeException exception) {
+            log.warn("Product outbox cleanup lock is unavailable; skip this run: {}", exception.getClass().getSimpleName());
+            return 0;
+        }
+        if (!locked) {
+            return 0;
+        }
+        try {
+            int deleted = 0;
+            LocalDateTime cutoff = LocalDateTime.now().minusDays(Math.max(1, retentionDays));
+            for (int batch = 0; batch < Math.max(1, maxCleanupBatches); batch++) {
+                List<Long> expiredIds = productOutboxMapper.selectObjs(
+                        Wrappers.lambdaQuery(ProductOutboxEntity.class)
+                                .select(ProductOutboxEntity::getId)
+                                .eq(ProductOutboxEntity::getStatus, "PUBLISHED")
+                                .lt(ProductOutboxEntity::getPublishedAt, cutoff)
+                                .orderByAsc(ProductOutboxEntity::getId)
+                                .last("LIMIT " + Math.max(1, cleanupBatchSize))
+                ).stream().map(Long.class::cast).toList();
+                if (expiredIds.isEmpty()) {
+                    break;
+                }
+                deleted += productOutboxMapper.deleteByIds(expiredIds);
+                if (expiredIds.size() < cleanupBatchSize) {
+                    break;
+                }
+            }
+            if (deleted > 0) {
+                log.info("Removed {} published product outbox records older than {} days", deleted, retentionDays);
+            }
+            return deleted;
         } finally {
             unlockSafely(lock);
         }

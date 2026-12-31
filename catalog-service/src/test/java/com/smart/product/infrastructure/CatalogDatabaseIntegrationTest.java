@@ -74,7 +74,7 @@ class CatalogDatabaseIntegrationTest extends MySqlTestSupport {
         assertNotNull(saved);
         assertEquals("集成测试商品", saved.getName());
         assertNotNull(saved.getCreatedAt());
-        assertEquals("13", flyway.info().current().getVersion().getVersion());
+        assertEquals("14", flyway.info().current().getVersion().getVersion());
 
         saved.setName("已更新的集成测试商品");
         productSpuMapper.updateById(saved);
