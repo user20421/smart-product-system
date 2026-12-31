@@ -119,6 +119,7 @@ npm run dev
 - 管理后台：`http://127.0.0.1:5173/admin`
 - 会员注册：`http://127.0.0.1:5173/member/register`
 - Gateway：`http://127.0.0.1:8080`
+- Nacos 3.0.3 控制台：`http://127.0.0.1:18080`
 - MinIO 控制台：`http://127.0.0.1:9002`
 
 本地账号：
@@ -174,6 +175,9 @@ python deploy/load/load_test.py cleanup
 - [压测执行与数据清理脚本](deploy/load/load_test.py)
 - [开发测试数据重建与对账脚本](deploy/dev-data/rebuild.py)
 - [Nacos 配置发布脚本](deploy/nacos/publish.py)
+- [健康告警脚本](deploy/ops/health_check.py)
+- [MySQL 轮换备份与空实例恢复验证](deploy/mysql/backup.py)
+- [受保护的故障演练脚本](deploy/ops/fault_drill.py)
 - [压测场景脚本](deploy/load/commerce.js)
 - [Sentinel 规则](deploy/sentinel/rules/)
 

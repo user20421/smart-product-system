@@ -35,9 +35,11 @@ deploy/load/results/
 
 # Development data backups
 deploy/dev-data/backups/
+deploy/nacos/backups/
 
 # OS
 .DS_Store
 Thumbs.db
 
 deploy/mysql/replica-init/
+deploy/mysql/backups/

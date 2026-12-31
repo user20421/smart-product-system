@@ -12,9 +12,9 @@
 - 用户角色：仅保留一个固定管理员账号 `admin` 和多个普通会员，不开放新增管理员；`V6` 迁移删除 `viewer` 账号、角色及其权限关联，既有历史迁移脚本保持不变。
 - 超时取消：RabbitMQ TTL + 死信队列触发取消，数据库定时扫描兜底，状态 CAS 和库存流水保证幂等。
 - 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
-- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。每次商品更新必须强制刷新 `updated_at`，避免上下架与删除事件共用版本导致删除后无法回写。ES 启动时自动为 MySQL 中的全部商品生成最新事件，补齐索引。
+- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。每次商品更新必须强制刷新 `updated_at`，避免上下架与删除事件共用版本导致删除后无法回写。正常启动只声明 RabbitMQ 拓扑并检查、更新索引，索引缺失或显式设置 `SEARCH_REBUILD_ON_STARTUP=true` 时才生成全量商品事件；手工全量补偿仍使用 `POST /api/admin/products/reindex`。单节点索引固定 1 个主分片、0 个副本。
 - ES 故障专项已验证：停止 ES 时商品修改仍先提交 MySQL，搜索明确返回 `503`，失败事件保留到死信队列；ES 恢复并重新上架后，通过全量重建追平索引并清理已确认恢复的死信。
-- Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；消费者连续重试失败后进入 `product.search.dead-letter.queue`，避免异常消息被直接丢弃。管理员可调用 `POST /api/admin/products/reindex` 重新声明 RabbitMQ 拓扑并从 MySQL 生成全量商品事件，订单延迟消息发送失败也会重建拓扑并重试一次，仍失败则由数据库扫描取消。MySQL 模式直接查询最新商品数据，不生成搜索事件。
+- Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；消费者连续重试失败后进入 `product.search.dead-letter.queue`，避免异常消息被直接丢弃。管理员可调用 `POST /api/admin/products/reindex` 重新声明 RabbitMQ 拓扑并从 MySQL 生成全量商品事件，订单延迟消息发送失败也会重建拓扑并重试一次，仍失败则由数据库扫描取消。MySQL 模式直接查询最新商品数据，不生成搜索事件。已发布事件默认保留 7 天，清理任务通过 Redisson 互斥锁分批删除，每批 1000 条、每轮最多 50 批，`PENDING` 和 `RETRY` 永不清理。
 - 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、Redisson 自动续期锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
 - Sentinel：Dashboard 监听本机 `8858`，规则通过 Nacos `SENTINEL_GROUP` 持久化；登录与注册接口默认限流 `5 QPS`，库存服务按异常比例熔断。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
@@ -141,7 +141,7 @@ python deploy/dev-data/rebuild.py cleanup
 - 主库 `localhost:3306` 负责所有写入及订单、库存、支付、售后等强一致查询；从库 `localhost:3307` 只承担 MySQL 模式下的商品搜索、分类树和品牌列表。商品完整详情及 SKU 数据仍从主库加载。
 - 只读连接池使用 `readonly_app`，只允许查询商品库及查看复制状态。每次从库查询前检查 `Replica_IO_Running`、`Replica_SQL_Running` 和 MySQL 8.4 的 `Seconds_Behind_Source`；任一线程异常、延迟大于 `MYSQL_REPLICA_MAX_LAG_SECONDS`（默认 5 秒）或查询失败时回退主库。可设置 `MYSQL_REPLICA_ENABLED=false` 完全关闭从库尝试并直接使用主库。
 - 从库启用 `read_only` 和 `super_read_only`，防止误写；Hikari 只读连接池初始化失败不阻止商品服务启动，容器编排也不强制等待从库健康。
-- 主库写入通过 ROW 格式 binlog 同步到从库。该机制提供读扩展、备份和人工恢复基础，不替代数据库事务、幂等、唯一约束及定期对账。
+- 主库写入通过 ROW 格式 binlog 同步到从库，两台实例均通过 `binlog_expire_logs_seconds=604800` 自动保留 7 天。两个实例显式固定 relay log 前缀，避免容器重建后主机名变化导致旧复制元数据找不到文件。该机制提供读扩展、备份和人工恢复基础，不替代数据库事务、幂等、唯一约束及定期对账。
 
 ### 复制检查与故障演练
 
@@ -172,7 +172,7 @@ docker exec -i <空MySQL容器名> mysql -uroot -p"<root密码>" < deploy/mysql/
 docker exec <空MySQL容器名> mysql -uroot -p"<root密码>" -e "SELECT COUNT(*) FROM smart_product_catalog.product_spu; SELECT COUNT(*) FROM smart_product_order.order_info;"
 ```
 
-核对表数量、关键业务记录和备份日志，并确认业务账号、复制账号及权限在新实例上存在。已在本机临时空容器实际恢复备份并核对商品、订单数量，验证容器随后删除。
+核对表数量、关键业务记录和备份日志。转储包含四个业务库，不包含 MySQL 系统库中的账号和权限，恢复后需要另行核对或重建业务账号、复制账号及权限。
 
 ### 主库故障的人工切换
 
@@ -198,8 +198,27 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 - 商品 Outbox、订单超时取消和支付恢复使用 `tryLock(0, TimeUnit.SECONDS)` 实现多实例互斥；拿不到锁或锁服务异常时跳过本轮，下个调度周期重试。
 - 分布式锁只减少重复执行，订单状态 CAS、库存行锁与条件更新、消息幂等和数据库事务仍是正确性的最终保障。
 
+## 健康告警、备份与故障演练
+
+- `python deploy/ops/health_check.py` 检查六个基础容器、Redis 内存与淘汰策略、复制线程和延迟、Outbox 积压与保留清理、RabbitMQ 队列、ES 和 Nacos；添加 `--apps` 后同时要求六个业务服务健康。
+- 健康检查退出码为 `0`（无告警）、`1`（有警告）、`2`（有失败）。阈值通过 `OPS_REDIS_MEMORY_WARN_RATIO`、`OPS_REPLICA_LAG_WARN_SECONDS`、`OPS_OUTBOX_WARN`、`OPS_OUTBOX_AGE_WARN_SECONDS` 和 `OPS_RABBITMQ_BACKLOG_WARN` 调整，可将标准输出和退出码接入现有定时告警。
+- `python deploy/mysql/backup.py create` 使用一致性快照导出四个业务库并直接压缩为 `.sql.gz`，默认保留最近 7 份，只有新备份成功后才轮换旧文件。备份目录 `deploy/mysql/backups` 已忽略，不提交 Git；`BACKUP_RETENTION_COUNT` 可调整保留数量。
+- `python deploy/mysql/backup.py create --verify` 额外创建无宿主机端口、无持久卷的临时空 MySQL，导入最新备份并逐表比对四个业务库的记录数，结束后自动删除临时容器。`python deploy/mysql/backup.py verify` 验证最新备份，`--file` 可指定历史文件。恢复对账应在无业务写入的维护窗口执行，避免备份后的正常写入造成计数差异。
+- 可每日执行 `create`，每周在维护窗口执行 `create --verify`。备份不包含 MySQL 系统库账号，正式恢复时还需按部署环境重建业务和复制账号。
+- `python deploy/ops/fault_drill.py redis|rabbitmq|elasticsearch` 只展示演练计划；添加 `--execute` 才停止目标容器。脚本先检查 MySQL、六个应用和数据基线，RabbitMQ 有未处理消息时拒绝演练，随后开启维护模式、停止并恢复目标、核对业务数据。恢复成功才关闭维护模式，失败时保持维护状态供人工处理。
+- 已实测备份压缩、空实例导入和四个业务库 27 张表的逐表对账，以及 Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
+
+```bash
+python deploy/ops/health_check.py --apps
+python deploy/mysql/backup.py create --verify
+python deploy/mysql/backup.py verify
+python deploy/ops/fault_drill.py redis --execute
+```
+
 ## 配置边界与 Nacos 发布
 
+- Nacos Server 与客户端统一使用 `3.0.3`，修复了 3.x 客户端的 `public` 与 2.x 服务端空命名空间不一致造成的每 200ms 重复配置推送。控制台地址为 `http://127.0.0.1:18080`，健康端点为 `/v3/console/health/readiness`。升级前备份位于 `deploy/nacos/backups`，不提交 Git。
+- 本地 Nacos 仅绑定回环地址，客户端和控制台鉴权关闭，控制台兼容接口仅用于现有测试资源清理。容器必须配置 Base64 签名密钥和节点身份；本地默认值位于 Compose，部署环境通过 `NACOS_AUTH_TOKEN`、`NACOS_AUTH_IDENTITY_KEY` 和 `NACOS_AUTH_IDENTITY_VALUE` 替换。
 - 各模块的 `application.yml` 只保留稳定框架配置、本地安全默认值和环境变量占位；`application-local.yml` 管理本地非敏感差异，Nacos 地址、端口和命名空间由本地启动环境提供。
 - 数据库、Redis、RabbitMQ、JWT、内部服务凭证和模型 API Key 均通过环境变量注入，不写入 Nacos 模板或提交新的明文凭据。本地已有默认值仅供开发使用。
 - `deploy/nacos/config/local` 与 `deploy/nacos/config/prod` 保存非敏感运维配置，包括搜索后端、订单恢复参数、AI 模型参数、会话时长和 Gateway 超时。两个环境必须使用不同的 Nacos 命名空间，`prod` 发布时必须显式设置 `NACOS_NAMESPACE`。
