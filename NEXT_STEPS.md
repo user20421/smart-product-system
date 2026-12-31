@@ -4,18 +4,18 @@
 
 - `user-service`：统一管理后台用户、普通会员、登录鉴权和收货地址，端口 `8082`。
 - `catalog-service`：统一管理商品、分类、品牌和 SPU/SKU，端口 `8081`。搜索支持 MySQL 与 Elasticsearch 双模式，默认均为 `elasticsearch`，可显式设置 `SEARCH_BACKEND=mysql`；MySQL 模式的公开商品搜索、分类树和品牌列表优先读取从库，异常或延迟超过 5 秒回退主库；ES 模式通过 RabbitMQ 同步搜索索引，Outbox 默认每批 500 条。每 30 分钟统一选择 3 个 SPU，全部 SKU 打 7 折，活动接口为 `/api/open/promotions/current`。
-- `order-service`：统一管理购物车、订单、模拟支付、超时取消、发货、确认收货和售后，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。系统自动生成智能物流与唯一运单号，会员可按商品和数量申请整单或部分退款，管理员按整份申请审批。
+- `order-service`：统一管理购物车、订单、模拟支付、超时取消、发货、确认收货和售后，端口 `8087`；下单、订单明细写入和购物车清理使用同一个本地事务。下单预占库存前通过独立事务写入恢复记录，失败或进程中断后自动核对并释放孤儿预占；审核通过但未完成的售后单由定时任务自动回补。系统自动生成智能物流与唯一运单号，会员可按商品和数量申请整单或部分退款，管理员按整份申请审批。
 - `inventory-service`：独立负责库存预占、释放、支付后扣减和售后按量回补，端口 `8083`；库存流水与售后单号保证回补幂等，累计回补不超过原扣减数量。
 - `catalog-api`、`user-api`、`inventory-api` 提供 Feign 调用契约，`smart-product-common` 提供通用技术能力，均为 JAR 模块。
 - `common-test` 提供统一的集成测试资源生命周期：默认复用开发容器，每个测试类使用独立 MySQL 数据库及账号、Redis 前缀、RabbitMQ Virtual Host 及账号、Elasticsearch 索引、Nacos 配置组和 MinIO 桶；测试结束后自动清理，超过 24 小时的异常残留由后续测试清理。
 - 数据库：会员与地址归入 `smart_product_system`，购物车与订单归入 `smart_product_order`；旧会员库和购物车库保留为迁移备份。
 - 用户角色：仅保留一个固定管理员账号 `admin` 和多个普通会员，不开放新增管理员；`V6` 迁移删除 `viewer` 账号、角色及其权限关联，既有历史迁移脚本保持不变。
 - 超时取消：RabbitMQ TTL + 死信队列触发取消，数据库定时扫描兜底，状态 CAS 和库存流水保证幂等。
-- 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；重复申请、审核及退款保持幂等。
-- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间作为 ES 外部版本号，旧更新和旧删除不会覆盖新数据。每次商品更新必须强制刷新 `updated_at`，避免上下架与删除事件共用版本导致删除后无法回写。正常启动只声明 RabbitMQ 拓扑并检查、更新索引，索引缺失或显式设置 `SEARCH_REBUILD_ON_STARTUP=true` 时才生成全量商品事件；手工全量补偿仍使用 `POST /api/admin/products/reindex`。单节点索引固定 1 个主分片、0 个副本。
+- 履约售后：已支付订单由管理员一键发货，会员确认收货后申请售后；可退数量扣除已退和审核中数量，审批通过执行模拟退款并按量回补库存，审批拒绝不产生退款或库存变化；审核通过但回补失败的售后单由定时任务自动重试；重复申请、审核及退款保持幂等。
+- 搜索消费：ES 更新成功后才记录消费标记；使用商品更新时间的微秒值作为 ES 外部版本号，同毫秒内的旧更新和旧删除也不会覆盖新数据。每次商品更新必须强制刷新 `updated_at`，避免上下架与删除事件共用版本导致删除后无法回写。正常启动只声明 RabbitMQ 拓扑并检查、更新索引，索引缺失或显式设置 `SEARCH_REBUILD_ON_STARTUP=true` 时才生成全量商品事件；手工全量补偿仍使用 `POST /api/admin/products/reindex`。单节点索引固定 1 个主分片、0 个副本。
 - ES 故障专项已验证：停止 ES 时商品修改仍先提交 MySQL，搜索明确返回 `503`，失败事件保留到死信队列；ES 恢复并重新上架后，通过全量重建追平索引并清理已确认恢复的死信。
 - Outbox：ES 模式通过 RabbitMQ publisher confirms/returns 等待 Broker 确认，Nack、路由返回或超时进入重试，不提前标记 `PUBLISHED`；消费者连续重试失败后进入 `product.search.dead-letter.queue`，避免异常消息被直接丢弃。管理员可调用 `POST /api/admin/products/reindex` 重新声明 RabbitMQ 拓扑并从 MySQL 生成全量商品事件，订单延迟消息发送失败也会重建拓扑并重试一次，仍失败则由数据库扫描取消。MySQL 模式直接查询最新商品数据，不生成搜索事件。已发布事件默认保留 7 天，清理任务通过 Redisson 互斥锁分批删除，每批 1000 条、每轮最多 50 批，`PENDING` 和 `RETRY` 永不清理。
-- 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、Redisson 自动续期锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更时清理当前活动缓存；普通商品不统一加缓存。
+- 限时抢购与缓存：同一时间窗口内所有用户看到相同商品，使用固定种子保证选品稳定；下单保存活动单价快照，售后按实付价退款。Redis 缓存当前活动，空结果短缓存防穿透、Redisson 自动续期锁防击穿、TTL 抖动与错峰重建防雪崩，商品变更在数据库事务提交后清理当前活动缓存与搜索计数缓存，避免提交前回填旧数据；普通商品不统一加缓存。
 - Feign：保留连接/读取超时和一次有限重试，熔断与限流统一使用 Sentinel `1.8.9`；订单服务使用 Spring Cloud CircuitBreaker Sentinel 实现，Gateway 使用 Sentinel WebFlux 适配器。
 - Sentinel：Dashboard 监听本机 `8858`，规则通过 Nacos `SENTINEL_GROUP` 持久化；登录与注册接口默认限流 `5 QPS`，库存服务按异常比例熔断。本地容器及客户端默认关闭，按需启用；`prod` 默认启用客户端。
 - 安全：生产跨域地址通过 `FRONTEND_ORIGINS` 配置，Gateway 增加安全响应头，内部接口禁止外部访问；生产 Feign 请求日志关闭，本地 Sentinel Actuator 仅用于调试。
@@ -102,11 +102,11 @@ python deploy/dev-data/rebuild.py cleanup
 
 ## 本地压测基准
 
-- 日常优化统一使用只读接口 `GET /api/open/products/search/cursor?pageSize=10`，先以 10 个虚拟用户各请求 20 次热身，再以 **40 个虚拟用户各请求 50 次，共 2000 次请求/轮**。优化前后保持接口、用户数和请求数一致，并记录吞吐量、平均响应、P95、错误率和本机负载。
+- 日常优化统一使用只读接口 `GET /api/open/products/search/cursor?pageSize=10`，先以 10 个虚拟用户各请求 20 次热身，再以 **40 个虚拟用户各请求 50 次，共 2000 次请求/轮**。执行 `python deploy/load/load_test.py cursor --rounds 3` 可直接完成三轮并输出结果；优化前后保持接口、用户数和请求数一致，并记录吞吐量、平均响应、P95、错误率和本机负载。
 - 2026-12-30 分档实测结果：20/1000 用户与请求数为 380.68 req/s、30/1500 为 419.77 req/s、50/2500 为 672.85 req/s、80/4000 为 622.51 req/s、100/5000 为 800.14 req/s、150/7500 为 807.41 req/s，各档错误率均为 0%。150 用户平均响应升至 175.04ms、P95 为 203.81ms，已出现吞吐平台与延迟增长。
 - 50 用户连续三轮错误率均为 0%，吞吐量为 672.85、757.63、861.49 req/s，P95 为 98.72、75.41、77.14ms。后续 40 用户三轮对比错误率同样为 0%，吞吐量为 889.22、912.83、882.92 req/s，P95 降至 49.68、50.26、57.93ms，因此将 40 用户调整为日常基准。50 及更高档位仅用于探索瓶颈，错误率超过 1%、P95 超过 3000ms 或本机明显卡顿时停止升档。
 - 2026-12-31 MySQL 主从只读路径实测三轮错误率均为 0%，吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms。该结果包含从库复制状态检查、从库页查询以及主库完整商品载荷加载，不与此前 ES 路径数据直接等价比较。
-- 本轮工程与运维优化完成后，默认 ES 路径三轮错误率均为 0%，吞吐量为 588.32、816.39、1028.83 req/s，P95 为 103.26、73.17、66.68ms。业务对账确认 12000 个开发商品、20000 笔开发订单及 52668 条库存流水均无孤儿记录、负库存或库存不匹配。
+- 本轮工程与运维优化完成后，默认 ES 路径三轮错误率均为 0%，吞吐量为 443.83、699.47、898.58 req/s，P95 为 170.66、90.98、75.00ms。业务对账确认 12000 个开发商品、20000 笔开发订单及 52668 条库存流水均无孤儿记录、负库存或库存不匹配。
 
 ## 分页设计
 
@@ -200,13 +200,14 @@ docker exec smart-product-mysql-replica mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e
 
 ## 健康告警、备份与故障演练
 
-- `python deploy/ops/health_check.py` 检查六个基础容器、Redis 内存与淘汰策略、复制线程和延迟、Outbox 积压与保留清理、RabbitMQ 队列、ES 和 Nacos；添加 `--apps` 后同时要求六个业务服务健康。
+- `python deploy/ops/health_check.py` 检查六个基础容器、Redis 内存与淘汰策略、复制线程和延迟、Outbox 积压与保留清理、订单库存及售后恢复、RabbitMQ 队列、ES 和 Nacos；添加 `--apps` 后同时要求六个业务服务健康。
 - 健康检查退出码为 `0`（无告警）、`1`（有警告）、`2`（有失败）。阈值通过 `OPS_REDIS_MEMORY_WARN_RATIO`、`OPS_REPLICA_LAG_WARN_SECONDS`、`OPS_OUTBOX_WARN`、`OPS_OUTBOX_AGE_WARN_SECONDS` 和 `OPS_RABBITMQ_BACKLOG_WARN` 调整，可将标准输出和退出码接入现有定时告警。
 - `python deploy/mysql/backup.py create` 使用一致性快照导出四个业务库并直接压缩为 `.sql.gz`，默认保留最近 7 份，只有新备份成功后才轮换旧文件。备份目录 `deploy/mysql/backups` 已忽略，不提交 Git；`BACKUP_RETENTION_COUNT` 可调整保留数量。
 - `python deploy/mysql/backup.py create --verify` 额外创建无宿主机端口、无持久卷的临时空 MySQL，导入最新备份并逐表比对四个业务库的记录数，结束后自动删除临时容器。`python deploy/mysql/backup.py verify` 验证最新备份，`--file` 可指定历史文件。恢复对账应在无业务写入的维护窗口执行，避免备份后的正常写入造成计数差异。
 - 可每日执行 `create`，每周在维护窗口执行 `create --verify`。备份不包含 MySQL 系统库账号，正式恢复时还需按部署环境重建业务和复制账号。
+- `python deploy/storage/backup.py create --verify` 备份本地商品图片目录并逐文件校验 SHA256，默认保留最近 7 份；`python deploy/storage/backup.py verify` 验证最新图片备份。图片目录通过 `STORAGE_LOCAL_DIR` 指定，备份目录通过 `STORAGE_BACKUP_DIR` 指定，`STORAGE_BACKUP_RETENTION_COUNT` 调整保留数量。备份与恢复验证文件均不提交 Git。
 - `python deploy/ops/fault_drill.py redis|rabbitmq|elasticsearch` 只展示演练计划；添加 `--execute` 才停止目标容器。脚本先检查 MySQL、六个应用和数据基线，RabbitMQ 有未处理消息时拒绝演练，随后开启维护模式、停止并恢复目标、核对业务数据。恢复成功才关闭维护模式，失败时保持维护状态供人工处理。
-- 最终验证备份为 21842828 字节，SHA256 为 `83f53f461735d075da035be47548fe562733a1a6cb37e0e50f8654dba6661618`；空实例恢复后四个业务库 27 张表的记录数全部一致。Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
+- 最终验证备份为 21843069 字节，SHA256 为 `6bcebc4d9fd40ffc57fcb066f8cb7d2d12988701323fa35451c074c5545a0bb4`；空实例恢复后四个业务库 28 张表的记录数全部一致。Redis、RabbitMQ、Elasticsearch 停止恢复前后六个服务健康和业务数据一致。
 
 ```bash
 python deploy/ops/health_check.py --apps
@@ -259,7 +260,7 @@ python deploy/nacos/publish.py --profile prod
 - 本地默认连接参数与 `compose.yaml` 一致。非默认环境可设置 `TEST_MYSQL_ADMIN_USER`、`TEST_MYSQL_ADMIN_PASSWORD`、`TEST_RABBITMQ_ADMIN_USER`、`TEST_RABBITMQ_ADMIN_PASSWORD`、`TEST_RABBITMQ_MANAGEMENT_URI`，以及 `TEST_REDIS_*`、`TEST_ELASTICSEARCH_URI`、`TEST_NACOS_*`。
 - ES 未启用时跳过 4 个 ES 与 MQ 联动测试；需要运行时先启动共享 ES，再设置 `SEARCH_BACKEND=elasticsearch` 执行 `CatalogSearchIntegrationTest`。MySQL 搜索测试始终运行。
 - 共享 MinIO 默认启动，两个实际上传测试仍需显式设置 `STORAGE_ENABLED=true` 后执行 `ObjectStorageIntegrationTest`；普通 Spring 测试关闭存储客户端，专项测试使用独立桶。
-- 需要完全隔离的临时容器时，显式执行 `TEST_RESOURCE_MODE=testcontainers ./mvnw clean verify`，测试结束后同样自动清理。
+- 隔离测试的 Nacos 与主环境统一为 `3.0.3`，使用新版控制台健康端点；隔离 Redis 启用独立测试密码，避免 Redisson 对空密码发送 `AUTH`。需要完全隔离的临时容器时，显式执行 `TEST_RESOURCE_MODE=testcontainers ./mvnw clean verify`，测试结束后同样自动清理。
 
 ## 验证命令
 

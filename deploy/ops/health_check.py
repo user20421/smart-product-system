@@ -158,6 +158,25 @@ def check_outbox(report):
         report.ok('Outbox 保留清理', f'待清理={expired}')
 
 
+def check_order_recovery(report):
+    inventory = int(mysql(
+        'smart-product-mysql',
+        "SELECT COUNT(*) FROM smart_product_order.order_inventory_recovery "
+        "WHERE status IN ('IN_PROGRESS','PENDING','RETRY') "
+        "AND next_retry_at < NOW() - INTERVAL 5 MINUTE",
+    ))
+    after_sales = int(mysql(
+        'smart-product-mysql',
+        "SELECT COUNT(*) FROM smart_product_order.after_sale "
+        "WHERE status='APPROVED' AND updated_at < NOW() - INTERVAL 5 MINUTE",
+    ))
+    detail = f'库存恢复超期={inventory}, 售后恢复超期={after_sales}'
+    if inventory or after_sales:
+        report.warn('订单与售后恢复', detail)
+    else:
+        report.ok('订单与售后恢复', detail)
+
+
 def check_rabbitmq(report):
     username = os.environ.get('RABBITMQ_USER', 'smart_admin')
     password = os.environ.get('RABBITMQ_PASSWORD', 'Rabbit@123456')
@@ -223,6 +242,7 @@ def main():
     report.run('Redis 内存与策略', lambda: check_redis(report))
     report.run('MySQL 复制', lambda: check_replication(report))
     report.run('商品 Outbox', lambda: check_outbox(report))
+    report.run('订单与售后恢复', lambda: check_order_recovery(report))
     report.run('RabbitMQ 队列', lambda: check_rabbitmq(report))
     report.run('Elasticsearch', lambda: check_elasticsearch(report))
     report.run('Nacos', lambda: check_nacos(report))

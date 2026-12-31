@@ -11,7 +11,7 @@
 - **会员中心**：管理员登录、普通会员注册登录、会员资料和收货地址。
 - **交易流程**：购物车、下单、模拟支付、超时取消、自动发货、确认收货和售后退款。
 - **限时抢购**：每 30 分钟统一选择 3 个商品，全部 SKU 七折，所有用户看到相同活动。
-- **可靠性设计**：订单状态机、幂等请求、库存行锁与条件更新、MQ 与数据库兜底、Outbox 和缓存防护。
+- **可靠性设计**：订单状态机、幂等请求、库存行锁与条件更新、下单库存恢复记录、售后自动回补、MQ 与数据库兜底、Outbox 和缓存防护。
 
 ## 技术栈
 
@@ -147,11 +147,11 @@ npm run test:e2e
 
 当前验证结果：
 
-- 后端全量 `clean verify` 通过，包含 ES 搜索与 MQ 联动专项测试。
+- 后端共享环境及 Testcontainers 隔离环境的完整 `clean verify` 均通过，包含 ES 搜索、MQ 联动、库存补偿和售后恢复专项测试。
 - 前端 25 项浏览器测试通过，覆盖商城与会员游标翻页、后台导航和会员 AI。
 - 开发测试数据对账通过，真实接口已验证指定页、深页、连续翻页无重复、错误游标和过深页码拒绝。
 - 日常性能对比固定使用 40 个虚拟用户、每人 50 次请求（2000 次/轮），连续三轮错误率均为 0%；更高档位仅用于探索瓶颈。
-- MySQL 主从只读三轮吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms；本轮默认 ES 路径三轮吞吐量为 588.32、816.39、1028.83 req/s，P95 为 103.26、73.17、66.68ms，错误率均为 0%。
+- MySQL 主从只读三轮吞吐量为 252.36、307.98、315.18 req/s，P95 为 211.38、145.34、142.37ms；本轮默认 ES 路径三轮吞吐量为 443.83、699.47、898.58 req/s，P95 为 170.66、90.98、75.00ms，错误率均为 0%。
 - 已实测持锁期间 Redis 停止与恢复、Gateway 和登录故障响应、原会话恢复，以及公共缓存降级和失效重试。
 - Redis、MQ、ES 和 MySQL 故障专项均已完成，覆盖消息拓扑重建、索引重建、维护模式、MySQL 主库提升与切回，以及订单、支付、库存和搜索对账。
 - Nacos 3.0.3 连续观察 1800 秒无重复配置推送；商品正常启动约 9 秒且不生成重复全量事件，手工全量重建 12030 个商品事件及索引对账通过。
@@ -161,6 +161,7 @@ npm run test:e2e
 ```powershell
 python deploy/load/load_test.py smoke
 python deploy/load/load_test.py baseline
+python deploy/load/load_test.py cursor --rounds 3
 python deploy/load/load_test.py sentinel
 python deploy/load/load_test.py cleanup
 ```
@@ -178,6 +179,7 @@ python deploy/load/load_test.py cleanup
 - [Nacos 配置发布脚本](deploy/nacos/publish.py)
 - [健康告警脚本](deploy/ops/health_check.py)
 - [MySQL 轮换备份与空实例恢复验证](deploy/mysql/backup.py)
+- [商品图片备份与恢复校验](deploy/storage/backup.py)
 - [受保护的故障演练脚本](deploy/ops/fault_drill.py)
 - [压测场景脚本](deploy/load/commerce.js)
 - [Sentinel 规则](deploy/sentinel/rules/)

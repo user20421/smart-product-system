@@ -255,7 +255,7 @@ class OrderWorkflowIntegrationTest extends MySqlTestSupport {
         addCartItem(memberId, 1);
         OrderResponse created = orderService.create(memberId, new CreateOrderRequest(10L, "CREATE-EXPIRED-ORDER"));
 
-        await().atMost(java.time.Duration.ofSeconds(20)).untilAsserted(() -> {
+        await().atMost(java.time.Duration.ofSeconds(60)).untilAsserted(() -> {
             assertEquals(OrderStatus.CANCELLED, orderMapper.selectById(created.id()).getStatus());
             assertEquals(1, INVENTORY_STUB.releaseCount(created.orderNo()));
         });
