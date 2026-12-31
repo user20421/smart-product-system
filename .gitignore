@@ -1,47 +1,42 @@
-# IDE
+# IDE and OS
 .idea/
 .vscode/
 *.iws
 *.iml
 *.ipr
-
-# Java and build tools
-*.class
-target/
-build/
-out/
-.gradle/
-
-# Logs
-logs/
-*.log
+.DS_Store
+Thumbs.db
 
 # Local environment files
 .env
 .env.*
 !.env.example
 
-# SkyWalking Java agent downloads
+# Java and build outputs
+*.class
+target/
+build/
+out/
+.gradle/
+
+# Logs and Python cache
+logs/
+*.log
+__pycache__/
+*.py[cod]
+
+# Optional SkyWalking agent downloads
 deploy/skywalking/agent/
 deploy/skywalking/.work/
-
-# Python
-__pycache__/
-*.pyc
 
 # Load test outputs
 deploy/load/work/
 deploy/load/results/
 
-# Development data backups
-deploy/dev-data/backups/
-deploy/nacos/backups/
-
-# OS
-.DS_Store
-Thumbs.db
-
+# Runtime initialization and local backups
 deploy/mysql/replica-init/
 deploy/mysql/backups/
 deploy/storage/backups/
 deploy/storage/work/
+deploy/dev-data/backups/
+deploy/nacos/backups/
