@@ -39,6 +39,12 @@ class AiServiceApplicationTest {
     }
 
     @Test
+    void defaultModelIsQwen4Max() {
+        OpenAiChatOptions options = (OpenAiChatOptions) chatModel.getDefaultOptions();
+        assertEquals("qwen4-max", options.getModel());
+    }
+
+    @Test
     void healthEndpointIsAvailable() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())

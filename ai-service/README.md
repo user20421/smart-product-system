@@ -31,7 +31,7 @@ AI 扩展服务提供会员对话、商品与订单辅助查询，以及经过�
 ## 主要配置
 
 - `ALIYUN_API_KEY`
-- `OPENAI_BASE_URL`、`OPENAI_MODEL`
+- `OPENAI_BASE_URL`、`OPENAI_MODEL`，默认模型为阿里云百炼 `qwen4-max`
 - `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`
 - `AI_CHAT_KEY_PREFIX`
 - `INTERNAL_SERVICE_TOKEN`
