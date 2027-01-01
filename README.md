@@ -65,7 +65,7 @@ MySQL 是业务数据的权威来源。主库负责写入和强一致查询，�
 
 共享模块构建为 JAR，由使用它们的服务引入，不单独启动。
 
-前端位于同级目录 `../smart-product-ui`，其功能、结构和命令见前端根 `README.md`。
+前端位于同级目录 `../smart-product-ui`，其功能、结构和命令见前端根 `README.md`。Python 智能体扩展位于 `../smart-product-python`，使用独立 Conda 环境和 FastAPI，通过 Nacos 服务名 `agent-service` 提供后续 LangGraph 扩展基础。
 
 ## 快速启动
 

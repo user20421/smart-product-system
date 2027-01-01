@@ -57,6 +57,8 @@ ES 未启用时跳过 ES 与 MQ 联动测试，MySQL 搜索测试始终运行。
 
 测试资源细节见 [common-test](../smart-product-common/common-test/README.md)。
 
+Python 智能体连通性测试需要先启动 `../smart-product-python` 和 Nacos，再显式执行 `AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。该测试验证 Java 通过 Nacos 服务名调用 FastAPI，未启用环境变量时自动跳过。
+
 ## 前端验证
 
 在 `../smart-product-ui` 执行：

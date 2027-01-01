@@ -63,6 +63,18 @@ AI 扩展服务提供会员闲聊、商品与订单辅助查询，以及经过�
 - 前端统一提供商城和订单入口，HTTP 请求失败也使用降级界面。
 - 已生成的加购预览仍可确认、取消或刷新结果，这些操作不依赖模型。
 
+## Python 智能体扩展
+
+`AgentClient` 通过 Nacos 服务名 `agent-service` 调用同级目录 `../smart-product-python` 的 FastAPI 服务。当前只包含健康检查和消息回显契约，不接入现有会员聊天或交易流程。
+
+Python 服务与 Nacos 启动后，可在 Git Bash 显式执行真实连通性测试：
+
+```bash
+AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+未启用该环境变量时测试自动跳过。完整 Python 环境、模型测试和启动方式见 `../smart-product-python/README.md`。
+
 ## 主要配置
 
 - `ALIYUN_API_KEY`
