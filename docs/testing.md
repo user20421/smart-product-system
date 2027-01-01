@@ -63,6 +63,8 @@ Java MCP Tool 实验使用 `MCP_SERVER_ENABLED=true` 启动 AI 服务，然后�
 
 运营巡检的真实集成测试需要先启动 Python、Nacos 及全部业务服务，再执行 `AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentInspectionClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。该测试验证管理员巡检报告、三个只读 MCP 工具及最近报告契约，未启用环境变量时自动跳过。
 
+主动巡检验证使用短周期临时 Python 实例，设置 `INSPECTION_SCHEDULE_INITIAL_DELAY_SECONDS=1`、`INSPECTION_SCHEDULE_INTERVAL_SECONDS=2`、`NACOS_DISCOVERY_ENABLED=false`，确认日志出现 `Scheduled inspection completed` 后停止临时实例。模型摘要验证手动执行与连续读取，要求摘要事实校验通过且后续读取不重复调用模型。
+
 ## 前端验证
 
 在 `../smart-product-ui` 执行：

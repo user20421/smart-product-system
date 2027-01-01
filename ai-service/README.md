@@ -97,7 +97,7 @@ MCP_SERVER_ENABLED=true java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.ja
 
 管理端接口为 `POST /api/admin/inspections/run` 和 `GET /api/admin/inspections/latest`，通过 `AgentInspectionClient` 调用 Python 对应接口并传递 `X-Admin-Id`。Gateway 要求 `inspection:view` 或 `inspection:manage` 权限，管理员通配权限可直接通过。
 
-`McpSecurityFilter` 在 MCP 开启时保护 `/mcp/sse` 和 `/mcp/message`，校验 `X-Internal-Token`。Python 巡检报告与 Java `InspectionReport` 契约一致，最近报告由 Python 保存到 Redis。
+`McpSecurityFilter` 在 MCP 开启时保护 `/mcp/sse` 和 `/mcp/message`，校验 `X-Internal-Token`。Python 巡检报告与 Java `InspectionReport` 契约一致，最近报告由 Python 保存到 Redis，并包含按需生成且缓存的 `summary` 字段。定时巡检不调用模型，只有管理员执行或查看报告时才生成摘要，模型异常使用固定模板。
 
 显式集成测试：`AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentInspectionClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。
 

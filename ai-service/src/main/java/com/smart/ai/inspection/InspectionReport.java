@@ -7,6 +7,7 @@ public record InspectionReport(
         String riskLevel,
         String generatedAt,
         Long requestedBy,
+        String summary,
         List<InspectionSourceReport> sources
 ) {
 }
