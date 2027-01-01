@@ -33,8 +33,11 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -348,8 +351,34 @@ class ChatServiceTest {
 
         var response = chatService.chat(1001L, new ChatRequest(null, "随便聊聊"));
 
-        assertEquals(ChatIntent.FALLBACK, response.intent());
-        assertTrue(response.answer().contains("暂时无法"));
+        assertEquals(ChatIntent.AI_UNAVAILABLE, response.intent());
+        assertTrue(response.answer().contains("AI 暂时无法回答"));
+    }
+
+    @Test
+    void shouldFallbackWhenModelQuotaIsExhausted() {
+        byte[] body = "{\"error\":{\"code\":\"AllocationQuota.FreeTierOnly\"}}".getBytes(StandardCharsets.UTF_8);
+        when(chatModel.call(any(Prompt.class))).thenThrow(
+                new HttpClientErrorException(HttpStatus.FORBIDDEN, "Forbidden", body, StandardCharsets.UTF_8)
+        );
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "随便聊聊"));
+
+        assertEquals(ChatIntent.AI_UNAVAILABLE, response.intent());
+        assertTrue(response.answer().contains("AI 助手当前暂时不可用"));
+        assertTrue(response.answer().contains("我的订单"));
+    }
+
+    @Test
+    void shouldFallbackWhenModelIsRateLimited() {
+        when(chatModel.call(any(Prompt.class))).thenThrow(
+                new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests")
+        );
+
+        var response = chatService.chat(1001L, new ChatRequest(null, "随便聊聊"));
+
+        assertEquals(ChatIntent.AI_UNAVAILABLE, response.intent());
+        assertTrue(response.answer().contains("当前请求较多"));
     }
 
     @Test

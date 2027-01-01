@@ -9,5 +9,6 @@ public enum ChatIntent {
     GUIDE,
     MULTIPLE_INTENT,
     GENERAL_CHAT,
+    AI_UNAVAILABLE,
     FALLBACK
 }

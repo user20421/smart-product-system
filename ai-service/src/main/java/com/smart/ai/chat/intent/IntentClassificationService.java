@@ -77,8 +77,10 @@ public class IntentClassificationService {
             IntentResponse response = chatClient.prompt().messages(messages).call().entity(IntentResponse.class);
             return Optional.ofNullable(response);
         } catch (RuntimeException exception) {
-            log.warn("AI intent classification failed", exception);
-            return Optional.empty();
+            AiModelException failure = AiModelException.from(exception);
+            log.warn("AI intent classification failed: type={}, error={}",
+                    failure.kind(), exception.getClass().getSimpleName());
+            throw failure;
         }
     }
 }

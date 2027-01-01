@@ -4,6 +4,7 @@ import com.smart.ai.chat.action.PendingActionService;
 import com.smart.ai.chat.dto.ChatRequest;
 import com.smart.ai.chat.dto.ChatResponse;
 import com.smart.ai.chat.intent.AiIntentValidationException;
+import com.smart.ai.chat.intent.AiModelException;
 import com.smart.ai.chat.intent.BusinessIntentService;
 import com.smart.ai.chat.intent.BusinessResult;
 import com.smart.ai.chat.intent.GuideService;
@@ -58,7 +59,17 @@ public class ChatService {
                     "请告诉我你想咨询的内容，例如“华为 Mate 80 多少钱”。");
         }
 
-        IntentResponse intent = classificationService.classify(memberId, conversationId, text).orElse(null);
+        IntentResponse intent;
+        try {
+            intent = classificationService.classify(memberId, conversationId, text).orElse(null);
+        } catch (AiModelException exception) {
+            String answer = switch (exception.kind()) {
+                case QUOTA_EXHAUSTED -> "AI 助手当前暂时不可用。你仍可在商城搜索商品、在购物车结算，或到“我的订单”处理订单。";
+                case RATE_LIMITED -> "当前请求较多，请稍后重试。你也可以直接使用商城和订单页面。";
+                case UNAVAILABLE -> "AI 暂时无法回答，请稍后重试，或直接使用页面功能。";
+            };
+            return respond(memberId, conversationId, text, ChatIntent.AI_UNAVAILABLE, answer);
+        }
         if (intent == null) {
             return respond(memberId, conversationId, text, ChatIntent.FALLBACK,
                     "暂时无法完成这次对话，请稍后重试。你也可以让我查询商品或订单。");
