@@ -59,6 +59,8 @@ ES 未启用时跳过 ES 与 MQ 联动测试，MySQL 搜索测试始终运行。
 
 Python 智能体连通性测试需要先启动 `../smart-product-python` 和 Nacos，再显式执行 `AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。该测试验证 Java 通过 Nacos 服务名调用 FastAPI，未启用环境变量时自动跳过。
 
+Java MCP Tool 实验使用 `MCP_SERVER_ENABLED=true` 启动 AI 服务，然后在 Python 环境执行 `python scripts/mcp_echo_client.py`。客户端通过 SSE 完成工具发现和 `agentEcho` 调用，默认关闭 MCP Server，不影响日常测试。
+
 ## 前端验证
 
 在 `../smart-product-ui` 执行：

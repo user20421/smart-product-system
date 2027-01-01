@@ -46,6 +46,15 @@ spring:
           max-tokens: 800
           extra-body:
             enable_thinking: false
+    mcp:
+      server:
+        enabled: ${MCP_SERVER_ENABLED:false}
+        name: smart-product-mcp
+        version: 0.1.0
+        type: SYNC
+        transport: WEBMVC
+        sse-endpoint: /mcp/sse
+        sse-message-endpoint: /mcp/message
 
 ai:
   chat:

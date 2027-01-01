@@ -75,6 +75,18 @@ AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentClientIntegration
 
 未启用该环境变量时测试自动跳过。完整 Python 环境、模型测试和启动方式见 `../smart-product-python/README.md`。
 
+## Java MCP Tool 实验
+
+`AgentMcpTools.agentEcho` 通过 Spring AI `ToolCallbackProvider` 发布为 MCP Tool，使用 WebMvc SSE 传输，返回 `echo` 和 `source=java-mcp`。该实验不调用模型，也不修改业务数据。
+
+MCP Server 默认关闭，仅在本地实验启动时开启：
+
+```bash
+MCP_SERVER_ENABLED=true java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.jar
+```
+
+客户端入口为 `http://127.0.0.1:8088/mcp/sse`，消息入口为 `/mcp/message`。生产启用时需要额外配置鉴权和访问保护。Python 客户端验证见 `../smart-product-python/scripts/mcp_echo_client.py`。
+
 ## 主要配置
 
 - `ALIYUN_API_KEY`
