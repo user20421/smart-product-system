@@ -68,6 +68,12 @@ spring:
         connect-timeout: 3000
         response-timeout: 10s
       routes:
+        - id: ai-inspection
+          uri: lb://ai-service
+          predicates:
+            - Path=/api/admin/inspections/**
+          metadata:
+            response-timeout: 60000
         - id: ai-service
           uri: lb://ai-service
           predicates:

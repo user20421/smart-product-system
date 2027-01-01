@@ -61,6 +61,8 @@ Python 智能体连通性测试需要先启动 `../smart-product-python` 和 Nac
 
 Java MCP Tool 实验使用 `MCP_SERVER_ENABLED=true` 启动 AI 服务，然后在 Python 环境执行 `python scripts/mcp_echo_client.py`。客户端通过 SSE 完成工具发现和 `agentEcho` 调用，默认关闭 MCP Server，不影响日常测试。
 
+运营巡检的真实集成测试需要先启动 Python、Nacos 及全部业务服务，再执行 `AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentInspectionClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。该测试验证管理员巡检报告、三个只读 MCP 工具及最近报告契约，未启用环境变量时自动跳过。
+
 ## 前端验证
 
 在 `../smart-product-ui` 执行：
@@ -73,7 +75,7 @@ npm run test:e2e
 
 Playwright 使用本机 Chrome/Chromium，自动启动或复用 `127.0.0.1:5173` 的 Vite 服务。运行端到端测试前需要后端 Gateway 和业务服务可用。
 
-当前 29 项浏览器测试覆盖商城、会员与后台导航、身份权限、分页、订单履约售后、限时抢购和会员 AI。
+当前 31 项浏览器测试覆盖商城、会员与后台导航、身份权限、分页、订单履约售后、限时抢购和会员 AI。
 
 ## 开发测试数据
 
@@ -153,7 +155,7 @@ python deploy/load/load_test.py cleanup
 ### 已完成验收
 
 - 后端共享环境和 Testcontainers 隔离环境的完整 `clean verify` 均通过。
-- 前端 29 项浏览器测试通过。
+- 前端 31 项浏览器测试通过。
 - Redis、RabbitMQ、Elasticsearch 和 MySQL 故障专项完成，覆盖恢复、补偿和业务对账。
 - 商品全量重建 12030 个事件通过，最终开发数据对账为 12000 个商品、20000 笔订单和 52668 条库存流水，无孤儿记录、负库存或库存不匹配。
 - Nacos 3.0.3 连续观察 1800 秒，除两次主动配置变更外无额外重复配置推送。

@@ -139,6 +139,10 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             return "system:user";
         }
 
+        if (path.startsWith("/api/admin/inspections")) {
+            return readOnly(request) ? "inspection:view" : "inspection:manage";
+        }
+
         String domain = null;
         if (path.startsWith("/api/admin/products") || path.startsWith("/api/admin/files") || path.startsWith("/api/admin/skus")) {
             domain = "product";
@@ -153,8 +157,11 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             return null;
         }
 
-        boolean readOnly = request.getMethod() == HttpMethod.GET || request.getMethod() == HttpMethod.HEAD;
-        return domain + (readOnly ? ":view" : ":manage");
+        return domain + (readOnly(request) ? ":view" : ":manage");
+    }
+
+    private boolean readOnly(ServerHttpRequest request) {
+        return request.getMethod() == HttpMethod.GET || request.getMethod() == HttpMethod.HEAD;
     }
 
     private boolean hasPermission(List<String> permissions, String requiredPermission) {

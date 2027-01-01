@@ -53,6 +53,15 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 
 分布式锁仅用于多实例任务互斥，订单状态、支付幂等、库存约束和数据库事务才是正确性的最终保障。
 
+## 运营巡检接口
+
+`GET /api/internal/orders/inspection/after-sales?staleHours=24&limit=5` 返回售后积压数据，仅限内部服务凭证调用。
+
+- 统计全部待审核申请及超过阈值的申请数量。
+- 返回最长等待小时数和最老的 5 条申请。
+- 阈值支持 1～168 小时，每次最多返回 5 条。
+- 不包含订单、会员或退款明细等不必要敏感数据。
+
 ## 主要配置
 
 - 数据库与中间件：`MYSQL_*`、`REDIS_*`、`RABBITMQ_*`

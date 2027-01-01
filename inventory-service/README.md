@@ -43,6 +43,16 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 - 售后按商品和数量回补，累计回补不超过原扣减数量。
 - 后台现货与流水使用分页和延迟关联，避免一次加载全部库存记录。
 
+## 运营巡检接口
+
+`GET /api/internal/inventory/inspection/risks?days=7&limit=5` 返回库存巡检结果，仅限内部服务凭证调用。
+
+- `availableQty` 直接作为可用库存，不重复扣除 `lockedQty`。
+- 近 7 天消耗使用 `DEDUCT` 与 `OUTBOUND` 的 `ABS(change_qty)` 聚合。
+- 只返回有实际消耗且可售天数小于 5 的记录，最多 5 条。
+- 建议补货量按补足 10 天库存计算，窗口支持 1～30 天。
+- 查询走主库，避免从库延迟影响经营判断。
+
 ## 主要配置
 
 - `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`

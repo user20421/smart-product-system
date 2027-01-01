@@ -87,6 +87,20 @@ MCP_SERVER_ENABLED=true java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.ja
 
 客户端入口为 `http://127.0.0.1:8088/mcp/sse`，消息入口为 `/mcp/message`。生产启用时需要额外配置鉴权和访问保护。Python 客户端验证见 `../smart-product-python/scripts/mcp_echo_client.py`。
 
+## 运营巡检助手 MVP
+
+`inspection` 包提供三个只读 MCP 工具，统一由管理员服务调用，不经过模型：
+
+- `inventoryRisks`：调用库存服务计算近 7 天消耗与可售天数。
+- `afterSaleBacklog`：调用订单服务获取售后积压与等待时间。
+- `searchConsistency`：调用商品服务对比 MySQL 与 ES 数量及 Outbox 状态。
+
+管理端接口为 `POST /api/admin/inspections/run` 和 `GET /api/admin/inspections/latest`，通过 `AgentInspectionClient` 调用 Python 对应接口并传递 `X-Admin-Id`。Gateway 要求 `inspection:view` 或 `inspection:manage` 权限，管理员通配权限可直接通过。
+
+`McpSecurityFilter` 在 MCP 开启时保护 `/mcp/sse` 和 `/mcp/message`，校验 `X-Internal-Token`。Python 巡检报告与 Java `InspectionReport` 契约一致，最近报告由 Python 保存到 Redis。
+
+显式集成测试：`AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentInspectionClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。
+
 ## 主要配置
 
 - `ALIYUN_API_KEY`

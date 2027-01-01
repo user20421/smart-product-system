@@ -70,6 +70,14 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 
 生产目录创建、授权和备份见 [部署指南](../docs/deployment.md) 与 [运维指南](../docs/operations.md)。
 
+## 运营巡检接口
+
+`GET /api/internal/products/inspection/search-consistency` 返回搜索一致性数据，仅限内部服务凭证调用。
+
+- MySQL 上架商品数、ES 文档数及两者差值。
+- `PENDING` 和 `RETRY` 状态的 Outbox 数量，避免把正常同步延迟直接误判为索引异常。
+- MySQL 搜索模式下不访问 Elasticsearch，返回 `backend=mysql` 和 MySQL 上架商品数。
+
 ## 主要配置
 
 - 数据库：`MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`

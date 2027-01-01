@@ -1,0 +1,32 @@
+package com.smart.ai.inspection;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.mockito.Mockito.verify;
+
+@ExtendWith(MockitoExtension.class)
+class InspectionToolsTest {
+
+    @Mock
+    private InventoryInspectionClient inventoryClient;
+    @Mock
+    private OrderInspectionClient orderClient;
+    @Mock
+    private CatalogInspectionClient catalogClient;
+
+    @Test
+    void shouldUseDefaultsForAllInspections() {
+        InspectionTools tools = new InspectionTools(inventoryClient, orderClient, catalogClient);
+
+        tools.inventoryRisks(null, null);
+        tools.afterSaleBacklog(null, null);
+        tools.searchConsistency();
+
+        verify(inventoryClient).risks(7, 5);
+        verify(orderClient).afterSales(24, 5);
+        verify(catalogClient).searchConsistency();
+    }
+}

@@ -41,6 +41,10 @@ Redis 会话存储异常时返回 `503 AUTH_SERVICE_UNAVAILABLE`，不会仅凭 
 - **限流**：Sentinel 规则通过 Nacos 的 `SENTINEL_GROUP` 下发，触发时返回 HTTP 429。
 - **安全响应头**：统一补充内容类型、iframe 和 Referrer 等安全策略。
 
+## 运营巡检路由
+
+`/api/admin/inspections/**` 转发到 `ai-service`，响应超时为 60 秒。GET 要求 `inspection:view`，其他方法要求 `inspection:manage`；管理员通配权限可通过，普通会员不能调用。
+
 ## 主要配置
 
 - `NACOS_SERVER_ADDR`、`NACOS_NAMESPACE`、`NACOS_USERNAME`、`NACOS_PASSWORD`
