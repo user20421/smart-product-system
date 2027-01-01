@@ -41,6 +41,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -254,12 +258,22 @@ class CatalogSearchIntegrationTest extends MySqlTestSupport {
     }
 
     @Test
-    void shouldRebuildIndexFromCurrentMySqlProducts() {
+    void shouldRebuildIndexFromCurrentMySqlProducts() throws Exception {
         ProductResponse product = createProductWithSku("ES 启动补偿商品");
         productService.onShelf(product.id(), product.version());
         productOutboxPublisher.publishPending();
         verify(productSearchService, timeout(30000)).upsert(any());
-        productSearchRepository.deleteAll();
+        await().atMost(java.time.Duration.ofSeconds(30)).untilAsserted(() ->
+                assertTrue(productSearchRepository.findById(product.id()).isPresent())
+        );
+        HttpResponse<String> deleteResponse = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create(
+                        TestResources.elasticsearch().uri() + "/" + TestResources.elasticsearch().indexName()
+                                + "/_doc/" + product.id() + "?refresh=true"
+                )).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertEquals(200, deleteResponse.statusCode());
         rabbitTemplate.execute(channel -> {
             channel.queueDelete(ProductRabbitConfig.QUEUE);
             return null;

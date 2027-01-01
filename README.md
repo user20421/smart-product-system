@@ -10,7 +10,7 @@
 - **管理后台**：分类、品牌、SPU/SKU、图片、库存、发货、售后审核和运营巡检；系统仅保留一个固定管理员。
 - **限时抢购**：每 30 分钟统一选择 3 个 SPU，全部 SKU 七折，同一窗口内所有用户看到相同活动。
 - **可靠性**：订单状态机、幂等请求、库存条件更新、Outbox、MQ 确认与补偿、缓存防护及自动恢复。
-- **AI 扩展**：会员对话、商品与订单查询、加购预览和二次确认；不属于核心交易链路。
+- **AI 扩展**：会员对话、商品与订单查询、加购二次确认，以及管理端运营巡检、模型摘要和经确认的索引重建；不属于核心交易链路。
 
 ## 总体架构
 
@@ -54,7 +54,7 @@ MySQL 是业务数据的权威来源。主库负责写入和强一致查询，�
 | [user-service](user-service/README.md) | 管理员、会员、登录会话和收货地址 | 8082 |
 | [inventory-service](inventory-service/README.md) | 仓库、库存预占、扣减、释放、回补和流水 | 8083 |
 | [order-service](order-service/README.md) | 购物车、订单、支付、履约和售后 | 8087 |
-| [ai-service](ai-service/README.md) | 会员对话和受确认的加购操作 | 8088 |
+| [ai-service](ai-service/README.md) | 会员 AI、运营巡检 MCP 工具和管理动作适配 | 8088 |
 
 ### 共享模块
 
@@ -65,7 +65,7 @@ MySQL 是业务数据的权威来源。主库负责写入和强一致查询，�
 
 共享模块构建为 JAR，由使用它们的服务引入，不单独启动。
 
-前端位于同级目录 `../smart-product-ui`，其功能、结构和命令见前端根 `README.md`。Python 智能体扩展位于 `../smart-product-python`，使用独立 Conda 环境和 FastAPI，通过 Nacos 服务名 `agent-service` 提供后续 LangGraph 扩展基础。
+前端位于同级目录 `../smart-product-ui`，其功能、结构和命令见前端根 `README.md`。Python 智能体扩展位于 `../smart-product-python`，使用独立 Conda 环境和 FastAPI，通过 Nacos 服务名 `agent-service` 提供运营巡检、摘要缓存和受控索引动作。
 
 ## 快速启动
 

@@ -65,7 +65,7 @@ AI 扩展服务提供会员闲聊、商品与订单辅助查询，以及经过�
 
 ## Python 智能体扩展
 
-`AgentClient` 通过 Nacos 服务名 `agent-service` 调用同级目录 `../smart-product-python` 的 FastAPI 服务。当前只包含健康检查和消息回显契约，不接入现有会员聊天或交易流程。
+`AgentClient` 通过 Nacos 服务名 `agent-service` 调用同级目录 `../smart-product-python` 的 FastAPI 服务。当前用于运营巡检、摘要和受控索引动作，不接入现有会员聊天或交易流程。
 
 Python 服务与 Nacos 启动后，可在 Git Bash 显式执行真实连通性测试：
 
@@ -85,17 +85,18 @@ MCP Server 默认关闭，仅在本地实验启动时开启：
 MCP_SERVER_ENABLED=true java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.jar
 ```
 
-客户端入口为 `http://127.0.0.1:8088/mcp/sse`，消息入口为 `/mcp/message`。生产启用时需要额外配置鉴权和访问保护。Python 客户端验证见 `../smart-product-python/scripts/mcp_echo_client.py`。
+客户端入口为 `http://127.0.0.1:8088/mcp/sse`，消息入口为 `/mcp/message`。`McpSecurityFilter` 校验内部服务凭证；生产环境仍应只开放内网并替换默认凭证。Python 客户端验证见 `../smart-product-python/scripts/mcp_echo_client.py`。
 
 ## 运营巡检助手 MVP
 
-`inspection` 包提供三个只读 MCP 工具，统一由管理员服务调用，不经过模型：
+`inspection` 包提供三个只读 MCP 工具和一个受控重建工具，统一由管理员服务调用，不经过模型：
 
 - `inventoryRisks`：调用库存服务计算近 7 天消耗与可售天数。
 - `afterSaleBacklog`：调用订单服务获取售后积压与等待时间。
 - `searchConsistency`：调用商品服务对比 MySQL 与 ES 数量及 Outbox 状态。
+- `reindexProducts`：通过 `CatalogMaintenanceClient` 复用商品服务全量重建逻辑，标记为非只读、幂等和封闭业务域。
 
-管理端接口为 `POST /api/admin/inspections/run` 和 `GET /api/admin/inspections/latest`，通过 `AgentInspectionClient` 调用 Python 对应接口并传递 `X-Admin-Id`。Gateway 要求 `inspection:view` 或 `inspection:manage` 权限，管理员通配权限可直接通过。
+管理端只读接口为 `POST /api/admin/inspections/run` 和 `GET /api/admin/inspections/latest`，通过 `AgentInspectionClient` 调用 Python 对应接口并传递 `X-Admin-Id`。索引动作使用 `/api/admin/inspections/actions/reindex/prepare`、`/{actionId}/confirm`、`/{actionId}/cancel` 和 `GET /{actionId}`，由 `AgentInspectionActionClient` 转发。Gateway 要求 `inspection:view` 或 `inspection:manage` 权限，管理员通配权限可直接通过。
 
 `McpSecurityFilter` 在 MCP 开启时保护 `/mcp/sse` 和 `/mcp/message`，校验 `X-Internal-Token`。Python 巡检报告与 Java `InspectionReport` 契约一致，最近报告由 Python 保存到 Redis，并包含按需生成且缓存的 `summary` 字段。定时巡检不调用模型，只有管理员执行或查看报告时才生成摘要，模型异常使用固定模板。
 

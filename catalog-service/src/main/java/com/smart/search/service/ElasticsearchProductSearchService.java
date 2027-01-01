@@ -238,7 +238,12 @@ public class ElasticsearchProductSearchService implements ProductSearchService {
             if (!isVersionConflict(exception)) {
                 throw exception;
             }
-            log.debug("忽略商品 {} 的旧版本搜索事件", product.id());
+            if (productSearchRepository.findById(product.id()).isEmpty()) {
+                document.setVersion(document.getVersion() + 1);
+                productSearchRepository.save(document);
+            } else {
+                log.debug("忽略商品 {} 的旧版本搜索事件", product.id());
+            }
         }
     }
 

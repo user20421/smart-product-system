@@ -40,6 +40,7 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 - 从库复制线程异常、延迟超过 `MYSQL_REPLICA_MAX_LAG_SECONDS` 或查询失败时回退主库。
 - ES 游标查询使用 `search_after`；MySQL 深页使用延迟关联，页码查询保留总数，游标查询不执行全量计数。
 - 商品更新时间的微秒值作为 ES 外部版本，避免旧事件覆盖新数据。
+- 文档缺失且删除标记导致版本冲突时，仅在确认文档不存在后将外部版本推进一位补写；已有新文档时仍忽略旧事件。该恢复路径有真实 ES 集成测试覆盖。
 
 ## 消息与恢复
 
@@ -72,7 +73,7 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 
 ## 运营巡检接口
 
-`GET /api/internal/products/inspection/search-consistency` 返回搜索一致性数据，仅限内部服务凭证调用。
+`GET /api/internal/products/inspection/search-consistency` 返回搜索一致性数据，`POST /api/internal/products/maintenance/reindex` 复用现有 `ProductService.reindexAll()` 生成全量索引事件，均仅限内部服务凭证调用。
 
 - MySQL 上架商品数、ES 文档数及两者差值。
 - `PENDING` 和 `RETRY` 状态的 Outbox 数量，避免把正常同步延迟直接误判为索引异常。

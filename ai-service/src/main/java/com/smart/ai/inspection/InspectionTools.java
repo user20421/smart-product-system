@@ -10,15 +10,18 @@ public class InspectionTools {
     private final InventoryInspectionClient inventoryClient;
     private final OrderInspectionClient orderClient;
     private final CatalogInspectionClient catalogClient;
+    private final CatalogMaintenanceClient maintenanceClient;
 
     public InspectionTools(
             InventoryInspectionClient inventoryClient,
             OrderInspectionClient orderClient,
-            CatalogInspectionClient catalogClient
+            CatalogInspectionClient catalogClient,
+            CatalogMaintenanceClient maintenanceClient
     ) {
         this.inventoryClient = inventoryClient;
         this.orderClient = orderClient;
         this.catalogClient = catalogClient;
+        this.maintenanceClient = maintenanceClient;
     }
 
     @McpTool(
@@ -52,5 +55,14 @@ public class InspectionTools {
     )
     public SearchConsistencyResponse searchConsistency() {
         return catalogClient.searchConsistency();
+    }
+
+    @McpTool(
+            description = "Rebuild the Elasticsearch product index from MySQL with an instance-level lock",
+            generateOutputSchema = true,
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false)
+    )
+    public ReindexResponse reindexProducts() {
+        return maintenanceClient.reindex().data();
     }
 }

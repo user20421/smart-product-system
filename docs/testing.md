@@ -65,6 +65,8 @@ Java MCP Tool 实验使用 `MCP_SERVER_ENABLED=true` 启动 AI 服务，然后�
 
 主动巡检验证使用短周期临时 Python 实例，设置 `INSPECTION_SCHEDULE_INITIAL_DELAY_SECONDS=1`、`INSPECTION_SCHEDULE_INTERVAL_SECONDS=2`、`NACOS_DISCOVERY_ENABLED=false`，确认日志出现 `Scheduled inspection completed` 后停止临时实例。模型摘要验证手动执行与连续读取，要求摘要事实校验通过且后续读取不重复调用模型。
 
+索引动作真实验收需要启动带 `MCP_SERVER_ENABLED=true` 的 AI 服务、商品服务、Python、Gateway 和基础设施。先保存并删除一条 ES 文档制造可恢复差异，验证取消不重建，再预览并确认执行；结果未知时只读刷新，直到 MySQL 与 ES 数量一致且 Outbox 和消费队列追平。最后验证重复确认不重复执行并恢复测试文档。全量商品事件可能需要数分钟，不应以短时间等待代替最终对账。
+
 ## 前端验证
 
 在 `../smart-product-ui` 执行：
@@ -77,7 +79,7 @@ npm run test:e2e
 
 Playwright 使用本机 Chrome/Chromium，自动启动或复用 `127.0.0.1:5173` 的 Vite 服务。运行端到端测试前需要后端 Gateway 和业务服务可用。
 
-当前 31 项浏览器测试覆盖商城、会员与后台导航、身份权限、分页、订单履约售后、限时抢购和会员 AI。
+当前 35 项浏览器测试覆盖商城、会员与后台导航、身份权限、分页、订单履约售后、限时抢购、会员 AI、运营巡检和索引动作。
 
 ## 开发测试数据
 
@@ -157,9 +159,10 @@ python deploy/load/load_test.py cleanup
 ### 已完成验收
 
 - 后端共享环境和 Testcontainers 隔离环境的完整 `clean verify` 均通过。
-- 前端 31 项浏览器测试通过。
+- 前端 35 项浏览器测试通过。
 - Redis、RabbitMQ、Elasticsearch 和 MySQL 故障专项完成，覆盖恢复、补偿和业务对账。
 - 商品全量重建 12030 个事件通过，最终开发数据对账为 12000 个商品、20000 笔订单和 52668 条库存流水，无孤儿记录、负库存或库存不匹配。
+- 运营巡检索引动作已实测：匿名 `401`、会员 `403`，取消不执行；删除单条 ES 文档后通过完整管理链路重建，184.5 秒完成复检，MySQL/ES 均为 10826、Outbox 为 0，重复确认保持成功且不重复执行。缺失文档的外部版本冲突恢复另有单元测试和真实 ES 集成测试。
 - Nacos 3.0.3 连续观察 1800 秒，除两次主动配置变更外无额外重复配置推送。
 - 生产 Profile、Nacos 鉴权、数据库初始化、主从复制、全部容器启动和空实例备份恢复已实测。
 - 最终验证备份大小 402542 字节，SHA256 为 `6b81b2eb2afd7d9fb9ae187b7e714ac09bf2514b261ee074762749cfbd9499b2`；空实例恢复后四个业务库 28 张表记录数一致。
