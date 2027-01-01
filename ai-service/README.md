@@ -87,16 +87,18 @@ MCP_SERVER_ENABLED=true java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.ja
 
 客户端入口为 `http://127.0.0.1:8088/mcp/sse`，消息入口为 `/mcp/message`。`McpSecurityFilter` 校验内部服务凭证；生产环境仍应只开放内网并替换默认凭证。Python 客户端验证见 `../smart-product-python/scripts/mcp_echo_client.py`。
 
-## 运营巡检助手 MVP
+## 运营巡检助手
 
 `inspection` 包提供三个只读 MCP 工具和一个受控重建工具，统一由管理员服务调用，不经过模型：
 
 - `inventoryRisks`：调用库存服务计算近 7 天消耗与可售天数。
 - `afterSaleBacklog`：调用订单服务获取售后积压与等待时间。
-- `searchConsistency`：调用商品服务对比 MySQL 与 ES 数量及 Outbox 状态。
+- `searchConsistency`：调用商品服务对比 MySQL 与 ES 数量、Outbox 状态及最近 5 个上架商品的内容和更新时间。
 - `reindexProducts`：通过 `CatalogMaintenanceClient` 复用商品服务全量重建逻辑，标记为非只读、幂等和封闭业务域。
 
-管理端只读接口为 `POST /api/admin/inspections/run` 和 `GET /api/admin/inspections/latest`，通过 `AgentInspectionClient` 调用 Python 对应接口并传递 `X-Admin-Id`。索引动作使用 `/api/admin/inspections/actions/reindex/prepare`、`/{actionId}/confirm`、`/{actionId}/cancel` 和 `GET /{actionId}`，由 `AgentInspectionActionClient` 转发。Gateway 要求 `inspection:view` 或 `inspection:manage` 权限，管理员通配权限可直接通过。
+管理端只读接口为 `POST /api/admin/inspections/run` 和 `GET /api/admin/inspections/latest`，通过 `AgentInspectionClient` 调用 Python 对应接口并传递 `X-Admin-Id`。索引动作使用 `/api/admin/inspections/actions/reindex/prepare`、`/{actionId}/confirm`、`/{actionId}/cancel` 和 `GET /{actionId}`，由 `AgentInspectionActionClient` 转发；`GET /current` 恢复未完结操作，`GET /{actionId}/audit` 查询持久化审计。Gateway 要求 `inspection:view` 或 `inspection:manage` 权限，管理员通配权限可直接通过。
+
+`InternalInspectionAuditController` 接收 Python 的内部审计请求，并通过 `CatalogMaintenanceClient` 追加到商品库。管理动作记录执行开始时间、是否已发起执行和工具结果；Python 中断恢复只读对账，不自动重放。
 
 `McpSecurityFilter` 在 MCP 开启时保护 `/mcp/sse` 和 `/mcp/message`，校验 `X-Internal-Token`。Python 巡检报告与 Java `InspectionReport` 契约一致，最近报告由 Python 保存到 Redis，并包含按需生成且缓存的 `summary` 字段。定时巡检不调用模型，只有管理员执行或查看报告时才生成摘要，模型异常使用固定模板。
 

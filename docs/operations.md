@@ -175,3 +175,13 @@ python deploy/ops/fault_drill.py redis --execute
 7. **业务验收**：复核搜索、下单、支付、取消、退款和库存对账，确认健康后关闭维护模式。
 
 运维负责位点、备份和切换执行，开发负责业务对账与补偿。任何不一致都必须保留记录并完成补偿后才能恢复访问。
+
+## 运营巡检动作审计与恢复
+
+索引重建在商品库 `product_maintenance_audit` 中追加保存管理员、动作 ID、预览、工具结果、是否已发起执行和状态变化时间。可替换动作 ID 查询完整时间线：
+
+```bash
+docker exec smart-product-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT action_id, admin_id, status, attempted, result_json, created_at FROM smart_product_catalog.product_maintenance_audit WHERE action_id='替换为动作ID' ORDER BY id;"
+```
+
+`EXECUTING` 超过 120 秒后，Python 会按中断执行只读复检：未发起重建且仍有差异时结束为 `FAILED`，已发起重建但结果不明时保持 `UNKNOWN`。恢复过程中不会自动重放重建。管理员可在后台持续刷新未知结果；需要重新评估时先关闭该未知操作，再生成新预览。MySQL 审计用于追查，Redis 中的操作状态默认只保留 1 小时。

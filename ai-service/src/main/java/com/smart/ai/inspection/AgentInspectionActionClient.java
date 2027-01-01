@@ -12,6 +12,9 @@ public interface AgentInspectionActionClient {
     @PostMapping("/reindex/prepare")
     InspectionAction prepare(@RequestHeader("X-Admin-Id") Long adminId);
 
+    @GetMapping("/current")
+    InspectionAction current(@RequestHeader("X-Admin-Id") Long adminId);
+
     @PostMapping("/{actionId}/confirm")
     InspectionAction confirm(@PathVariable String actionId, @RequestHeader("X-Admin-Id") Long adminId);
 

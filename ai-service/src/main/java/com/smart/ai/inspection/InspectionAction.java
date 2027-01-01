@@ -8,7 +8,10 @@ public record InspectionAction(
         String status,
         String message,
         Map<String, Object> preview,
+        Map<String, Object> result,
         String createdAt,
-        String expiresAt
+        String expiresAt,
+        String startedAt,
+        boolean attempted
 ) {
 }
