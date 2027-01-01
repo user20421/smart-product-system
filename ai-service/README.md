@@ -77,7 +77,7 @@ AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentClientIntegration
 
 ## Java MCP Tool 实验
 
-`AgentMcpTools.agentEcho` 通过 Spring AI `ToolCallbackProvider` 发布为 MCP Tool，使用 WebMvc SSE 传输，返回 `echo` 和 `source=java-mcp`。该实验不调用模型，也不修改业务数据。
+`AgentMcpTools.agentEcho` 使用专用 `@McpTool` 和 `@McpToolParam` 发布为 MCP Tool，由注解扫描自动注册，使用 WebMvc SSE 传输，返回 `echo` 和 `source=java-mcp`。工具启用了输出 Schema，并标记为只读和封闭业务域。该实验不调用模型，也不修改业务数据。
 
 MCP Server 默认关闭，仅在本地实验启动时开启：
 
