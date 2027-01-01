@@ -91,6 +91,7 @@ class AiRedisIntegrationTest {
         );
         pendingActionService.put(action);
 
+        assertEquals("action-redis", pendingActionService.current(1001L, "conversation-1").actionId);
         assertTrue(pendingActionService.start(1001L, "conversation-1", "action-redis").isPresent());
         assertFalse(pendingActionService.start(1001L, "conversation-1", "action-redis").isPresent());
         PendingCartAction finished = pendingActionService.finish(

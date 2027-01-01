@@ -12,15 +12,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 
 @Service
 public class ConversationContextService {
 
     private static final Logger log = LoggerFactory.getLogger(ConversationContextService.class);
     private static final int MAX_REFERENCES = 5;
-    private static final Set<String> SINGLE_PRODUCT_PRICE_QUESTIONS = Set.of("它多少钱", "这个多少钱", "这个商品多少钱");
 
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -59,18 +56,6 @@ public class ConversationContextService {
             default -> current;
         };
         write(memberId, conversationId, updated);
-    }
-
-    public Optional<Long> uniqueProductIdFor(Long memberId, String conversationId, String text) {
-        String normalized = text.replaceAll("[\\s？?。！!，,、]+", "");
-        if (!SINGLE_PRODUCT_PRICE_QUESTIONS.contains(normalized)) {
-            return Optional.empty();
-        }
-        ContextView context = read(memberId, conversationId);
-        if (context.recentProducts().size() == 1) {
-            return Optional.of(context.recentProducts().getFirst().id());
-        }
-        return Optional.empty();
     }
 
     public String prompt(Long memberId, String conversationId) {

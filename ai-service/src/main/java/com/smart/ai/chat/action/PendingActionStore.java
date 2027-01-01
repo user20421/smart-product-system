@@ -8,6 +8,8 @@ public interface PendingActionStore {
 
     PendingCartAction find(String actionId);
 
+    PendingCartAction findCurrent(Long memberId, String conversationId);
+
     boolean transition(
             Long memberId,
             String conversationId,

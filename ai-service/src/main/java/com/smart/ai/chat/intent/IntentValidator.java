@@ -7,11 +7,8 @@ import java.util.Set;
 
 public final class IntentValidator {
 
-    private static final Set<IntentName> NO_BUSINESS_INTENTS = EnumSet.of(
-            IntentName.CHAT, IntentName.UNKNOWN, IntentName.NO_ACTION
-    );
     private static final Set<IntentName> SPECIAL_INTENTS = EnumSet.of(
-            IntentName.CHAT, IntentName.UNKNOWN, IntentName.NO_ACTION, IntentName.MULTIPLE
+            IntentName.CHAT, IntentName.UNKNOWN, IntentName.NO_ACTION, IntentName.MULTIPLE, IntentName.GUIDE
     );
 
     private IntentValidator() {
@@ -25,13 +22,22 @@ public final class IntentValidator {
             return false;
         }
         return switch (response.count()) {
-            case 0 -> NO_BUSINESS_INTENTS.contains(response.intent())
-                    && response.params().isEmpty()
-                    && (response.intent() == IntentName.CHAT)
-                    == StringUtils.hasText(response.answer());
+            case 0 -> validNoBusinessIntent(response);
             case 1 -> !SPECIAL_INTENTS.contains(response.intent()) && !StringUtils.hasText(response.answer());
             case 2 -> response.intent() == IntentName.MULTIPLE
                     && response.params().isEmpty()
+                    && !StringUtils.hasText(response.answer());
+            default -> false;
+        };
+    }
+
+    private static boolean validNoBusinessIntent(IntentResponse response) {
+        return switch (response.intent()) {
+            case CHAT -> response.params().isEmpty() && StringUtils.hasText(response.answer());
+            case UNKNOWN, NO_ACTION -> response.params().isEmpty() && !StringUtils.hasText(response.answer());
+            case GUIDE -> response.params().size() == 1
+                    && response.params().get("topic") instanceof String topic
+                    && StringUtils.hasText(topic)
                     && !StringUtils.hasText(response.answer());
             default -> false;
         };

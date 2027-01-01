@@ -38,6 +38,16 @@ class PendingActionServiceTest {
         assertEquals(ActionStatus.PENDING, pendingActionService.get(1001L, "conversation-1", "action-2").status);
     }
 
+    @Test
+    void shouldRestoreCurrentActionByConversation() {
+        pendingActionService.put(action("action-1"));
+
+        PendingCartAction current = pendingActionService.current(1001L, "conversation-1");
+
+        assertEquals("action-1", current.actionId);
+        assertEquals(ActionStatus.PENDING, current.status);
+    }
+
     private PendingCartAction action(String actionId) {
         return new PendingCartAction(
                 actionId, 1001L, "conversation-1", 10000L, 20000L,

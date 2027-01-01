@@ -1,6 +1,7 @@
 package com.smart.ai.chat.action;
 
 import com.smart.ai.chat.dto.CartActionDTO;
+import com.smart.ai.chat.intent.AiIntentValidationException;
 import com.smart.ai.chat.intent.BusinessResult;
 import com.smart.ai.chat.model.ChatIntent;
 import com.smart.ai.chat.service.ChatMemoryService;
@@ -58,7 +59,7 @@ public class CartActionService {
 
     public BusinessResult prepare(Long memberId, String conversationId, Map<String, Object> params) {
         if (!ALLOWED_PARAMS.containsAll(params.keySet())) {
-            throw new IllegalArgumentException("包含不支持的加购参数");
+            throw new AiIntentValidationException("包含不支持的加购参数");
         }
         ProductQueryService.ProductSearchResult result = findProduct(params);
         if (result.products().size() != 1) {
@@ -97,6 +98,19 @@ public class CartActionService {
         );
     }
 
+    public CartActionDTO current(Long memberId, String conversationId) {
+        PendingCartAction action = pendingActionService.current(memberId, conversationId);
+        return action == null ? null : toDto(action);
+    }
+
+    public CartActionDTO refresh(Long memberId, String conversationId, String actionId) {
+        PendingCartAction action = pendingActionService.get(memberId, conversationId, actionId);
+        if (action.status != ActionStatus.UNKNOWN) {
+            return toDto(action);
+        }
+        return reconcile(action);
+    }
+
     public CartActionDTO confirm(Long memberId, String conversationId, String actionId) {
         Optional<PendingCartAction> started = pendingActionService.start(memberId, conversationId, actionId);
         if (started.isEmpty()) {
@@ -119,7 +133,12 @@ public class CartActionService {
             if (currentPrice.compareTo(action.unitPrice) != 0) {
                 return finish(action, ActionStatus.FAILED, "商品价格已变化，请重新生成加购预览。", null);
             }
+        } catch (RuntimeException exception) {
+            log.warn("AI cart preflight failed: {}", exception.getClass().getSimpleName());
+            return finish(action, ActionStatus.FAILED, "暂时无法确认商品状态，请重新生成加购预览。", null);
+        }
 
+        try {
             CartAddResultDTO result = orderCartClient.addOnce(
                     memberId, new OrderCartClient.AddCartRequest(action.skuId, action.quantity)
             ).data();
@@ -128,8 +147,22 @@ public class CartActionService {
                     : "该商品已在购物车，未重复添加。";
             return finish(action, ActionStatus.SUCCEEDED, message, result.added());
         } catch (RuntimeException exception) {
-            log.warn("AI cart confirmation failed: {}", exception.getClass().getSimpleName());
-            return finish(action, ActionStatus.FAILED, "加购失败，请稍后重试或重新生成预览。", null);
+            log.warn("AI cart confirmation needs reconciliation: {}", exception.getClass().getSimpleName());
+            return reconcile(action);
+        }
+    }
+
+    private CartActionDTO reconcile(PendingCartAction action) {
+        try {
+            boolean present = orderCartClient.get(action.memberId).data().items().stream()
+                    .anyMatch(item -> item.skuId().equals(action.skuId));
+            if (present) {
+                return finish(action, ActionStatus.SUCCEEDED, "该商品已在购物车，已核对且未重复添加。", null);
+            }
+            return finish(action, ActionStatus.FAILED, "加购未完成，请重新生成预览。", null);
+        } catch (RuntimeException exception) {
+            log.warn("AI cart reconciliation failed: {}", exception.getClass().getSimpleName());
+            return finish(action, ActionStatus.UNKNOWN, "加购结果暂时无法确认，请刷新结果或到购物车核对。", null);
         }
     }
 
@@ -150,8 +183,8 @@ public class CartActionService {
         PendingCartAction finished = pendingActionService.finish(action, status, message, added);
         chatMemoryService.append(
                 finished.memberId, finished.conversationId,
-                new UserMessage("确认执行 " + finished.actionId),
-                new AssistantMessage(message)
+                new UserMessage("确认或核对操作 " + finished.actionId),
+                new AssistantMessage(finished.resultMessage)
         );
         return toDto(finished);
     }
@@ -162,7 +195,7 @@ public class CartActionService {
         }
         Object keyword = params.get("keyword");
         if (!(keyword instanceof String text) || !StringUtils.hasText(text)) {
-            throw new IllegalArgumentException("请提供要加购的商品");
+            throw new AiIntentValidationException("请提供要加购的商品");
         }
         return productQueryService.search(text.trim());
     }
@@ -204,7 +237,7 @@ public class CartActionService {
         }
         long quantity = requiredLong(params, "quantity");
         if (quantity > 99) {
-            throw new IllegalArgumentException("单个SKU最多加购99件");
+            throw new AiIntentValidationException("单个SKU最多加购99件");
         }
         return (int) quantity;
     }
@@ -212,16 +245,16 @@ public class CartActionService {
     private long requiredLong(Map<String, Object> params, String name) {
         Object value = params.get(name);
         if (value == null) {
-            throw new IllegalArgumentException(name + "不能为空");
+            throw new AiIntentValidationException(name + "不能为空");
         }
         try {
             long parsed = new BigDecimal(value.toString()).longValueExact();
             if (parsed <= 0) {
-                throw new IllegalArgumentException(name + "必须大于0");
+                throw new AiIntentValidationException(name + "必须大于0");
             }
             return parsed;
         } catch (NumberFormatException | ArithmeticException exception) {
-            throw new IllegalArgumentException(name + "必须是正整数", exception);
+            throw new AiIntentValidationException(name + "必须是正整数", exception);
         }
     }
 

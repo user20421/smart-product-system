@@ -79,6 +79,12 @@ public class RedisPendingActionStore implements PendingActionStore {
     }
 
     @Override
+    public PendingCartAction findCurrent(Long memberId, String conversationId) {
+        String actionId = redisTemplate.opsForValue().get(indexKey(memberId, conversationId));
+        return actionId == null ? null : find(actionId);
+    }
+
+    @Override
     public boolean transition(
             Long memberId,
             String conversationId,

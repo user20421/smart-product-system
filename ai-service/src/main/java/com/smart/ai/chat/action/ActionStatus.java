@@ -5,6 +5,7 @@ public enum ActionStatus {
     EXECUTING,
     SUCCEEDED,
     FAILED,
+    UNKNOWN,
     CANCELLED,
     EXPIRED
 }

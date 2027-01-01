@@ -26,18 +26,18 @@ public class OrderQueryService {
         if (orders.isEmpty()) {
             return new OrderPageResult(orders, "你还没有订单，可以先到商城挑选喜欢的商品。", false);
         }
-        if (requestedLimit > DISPLAY_LIMIT && page.total() > orders.size()) {
+        boolean truncated = page.total() > orders.size();
+        if (truncated) {
+            String prefix = requestedLimit > DISPLAY_LIMIT
+                    ? "你要查询最近" + requestedLimit + "个订单，"
+                    : "你共有" + page.total() + "个订单，";
             return new OrderPageResult(
                     orders,
-                    "你要查询最近" + requestedLimit + "个订单，窗口先展示最近" + orders.size()
-                            + "个，完整结果请到“我的订单”页面查看。",
+                    prefix + "窗口先展示最近" + orders.size() + "个，完整结果请到“我的订单”页面查看。",
                     true
             );
         }
-        String answer = requestedLimit > DISPLAY_LIMIT
-                ? "你共有" + page.total() + "个订单，已全部展示。"
-                : "为你找到最近" + orders.size() + "个订单。";
-        return new OrderPageResult(orders, answer, false);
+        return new OrderPageResult(orders, "为你找到最近" + orders.size() + "个订单。", false);
     }
 
     public record OrderPageResult(List<OrderSummaryDTO> orders, String answer, boolean truncated) {

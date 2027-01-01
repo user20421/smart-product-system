@@ -7,6 +7,7 @@ import java.util.Map;
 public class InMemoryPendingActionStore implements PendingActionStore {
 
     private final Map<String, PendingCartAction> actions = new HashMap<>();
+    private final Map<String, String> currentActions = new HashMap<>();
 
     @Override
     public synchronized void put(PendingCartAction action) {
@@ -19,11 +20,18 @@ public class InMemoryPendingActionStore implements PendingActionStore {
                     existing.resultMessage = "已由新的操作预览替代。";
                 });
         actions.put(action.actionId, action);
+        currentActions.put(currentKey(action.memberId, action.conversationId), action.actionId);
     }
 
     @Override
     public PendingCartAction find(String actionId) {
         return actions.get(actionId);
+    }
+
+    @Override
+    public synchronized PendingCartAction findCurrent(Long memberId, String conversationId) {
+        String actionId = currentActions.get(currentKey(memberId, conversationId));
+        return actionId == null ? null : actions.get(actionId);
     }
 
     @Override
@@ -64,5 +72,9 @@ public class InMemoryPendingActionStore implements PendingActionStore {
                     action.status = ActionStatus.CANCELLED;
                     action.resultMessage = "退出登录，操作已取消。";
                 });
+    }
+
+    private String currentKey(Long memberId, String conversationId) {
+        return memberId + ":" + conversationId;
     }
 }

@@ -31,7 +31,7 @@ public class BusinessIntentService {
 
     public BusinessResult handle(Long memberId, String conversationId, IntentResponse response) {
         if (response.count() == null || response.count() != 1) {
-            throw new IllegalArgumentException("只允许单一业务意图");
+            throw new AiIntentValidationException("只允许单一业务意图");
         }
         return switch (response.intent()) {
             case PRODUCT_LIST -> productList(response.params());
@@ -39,7 +39,7 @@ public class BusinessIntentService {
             case PRODUCT_DETAIL -> productDetail(response.params());
             case ORDER_QUERY_RECENT -> recentOrders(memberId, response.params());
             case CART_ADD_PREVIEW -> cartActionService.prepare(memberId, conversationId, response.params());
-            default -> throw new IllegalArgumentException("不支持的业务意图");
+            default -> throw new AiIntentValidationException("不支持的业务意图");
         };
     }
 
@@ -86,7 +86,7 @@ public class BusinessIntentService {
         requireOnly(params, Set.of("limit"));
         long requestedLimit = requiredLong(params, "limit");
         if (requestedLimit < 1 || requestedLimit > OrderQueryService.MAX_REQUESTED_LIMIT) {
-            throw new IllegalArgumentException("订单查询数量必须在1到100之间");
+            throw new AiIntentValidationException("订单查询数量必须在1到100之间");
         }
         OrderQueryService.OrderPageResult result = orderQueryService.recent(memberId, (int) requestedLimit);
         return new BusinessResult(
@@ -102,11 +102,11 @@ public class BusinessIntentService {
     private String requiredKeyword(Map<String, Object> params) {
         Object value = params.get("keyword");
         if (!(value instanceof String keyword) || !StringUtils.hasText(keyword)) {
-            throw new IllegalArgumentException("商品关键词不能为空");
+            throw new AiIntentValidationException("商品关键词不能为空");
         }
         String normalized = keyword.trim();
         if (normalized.length() > 128) {
-            throw new IllegalArgumentException("商品关键词过长");
+            throw new AiIntentValidationException("商品关键词过长");
         }
         return normalized;
     }
@@ -114,23 +114,23 @@ public class BusinessIntentService {
     private Long requiredLong(Map<String, Object> params, String name) {
         Object value = params.get(name);
         if (value == null) {
-            throw new IllegalArgumentException(name + "不能为空");
+            throw new AiIntentValidationException(name + "不能为空");
         }
         try {
             BigDecimal number = new BigDecimal(value.toString());
             long parsed = number.longValueExact();
             if (parsed <= 0) {
-                throw new IllegalArgumentException(name + "必须大于0");
+                throw new AiIntentValidationException(name + "必须大于0");
             }
             return parsed;
         } catch (NumberFormatException | ArithmeticException exception) {
-            throw new IllegalArgumentException(name + "必须是正整数", exception);
+            throw new AiIntentValidationException(name + "必须是正整数", exception);
         }
     }
 
     private void requireOnly(Map<String, Object> params, Set<String> allowedNames) {
         if (!allowedNames.containsAll(params.keySet())) {
-            throw new IllegalArgumentException("包含不支持的参数");
+            throw new AiIntentValidationException("包含不支持的参数");
         }
     }
 }

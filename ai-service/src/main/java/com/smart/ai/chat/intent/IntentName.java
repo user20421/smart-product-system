@@ -4,6 +4,7 @@ public enum IntentName {
     CHAT,
     UNKNOWN,
     NO_ACTION,
+    GUIDE,
     MULTIPLE,
     PRODUCT_LIST,
     PRODUCT_SEARCH,

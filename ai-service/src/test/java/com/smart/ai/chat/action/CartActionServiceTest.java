@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.ai.order.OrderCartClient;
 import com.smart.ai.order.dto.CartAddResultDTO;
 import com.smart.ai.order.dto.CartDTO;
+import com.smart.ai.order.dto.CartItemDTO;
 import com.smart.ai.tool.ProductQueryService;
 import com.smart.common.api.ApiResponse;
 import com.smart.common.api.PageResponse;
@@ -86,12 +87,14 @@ class CartActionServiceTest {
         BusinessResult preview = cartActionService.prepare(1001L, "conversation-1", Map.of(
                 "keyword", "华为Mate80", "skuKeyword", "白色256GB", "quantity", 1
         ));
-        var confirmed = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
-        var repeated = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
-
         assertEquals(ChatIntent.CART_ADD_PREVIEW, preview.intent());
         assertEquals(ActionStatus.PENDING, preview.action().status());
         assertEquals(new BigDecimal("3499.30"), preview.action().unitPrice());
+        verify(orderCartClient, never()).addOnce(anyLong(), any());
+
+        var confirmed = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
+        var repeated = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
+
         assertEquals(ActionStatus.SUCCEEDED, confirmed.status());
         assertEquals(ActionStatus.SUCCEEDED, repeated.status());
         verify(orderCartClient, times(1)).addOnce(anyLong(), any());
@@ -198,6 +201,86 @@ class CartActionServiceTest {
         );
 
         verify(orderCartClient, never()).addOnce(anyLong(), any());
+    }
+
+    @Test
+    void shouldRestoreCurrentPendingAction() {
+        stubProductSearch();
+        stubEmptyCart();
+        stubPromotion();
+        BusinessResult preview = cartActionService.prepare(1001L, "conversation-1", Map.of(
+                "keyword", "华为Mate80", "skuKeyword", "白色", "quantity", 1
+        ));
+
+        var restored = cartActionService.current(1001L, "conversation-1");
+
+        assertEquals(preview.action().actionId(), restored.actionId());
+        assertEquals(ActionStatus.PENDING, restored.status());
+    }
+
+    @Test
+    void shouldReconcileSuccessfulAddWhenResponseFails() {
+        stubProductSearch();
+        stubEmptyCart();
+        stubPromotion();
+        when(storefrontProductClient.getById(10000L)).thenReturn(ApiResponse.success(product(UPDATED_AT)));
+        BusinessResult preview = cartActionService.prepare(1001L, "conversation-1", Map.of(
+                "keyword", "华为Mate80", "skuKeyword", "白色", "quantity", 1
+        ));
+        when(orderCartClient.addOnce(anyLong(), any())).thenThrow(new RuntimeException("timeout"));
+        when(orderCartClient.get(1001L)).thenReturn(ApiResponse.success(cartWithSelectedSku()));
+
+        var result = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
+
+        assertEquals(ActionStatus.SUCCEEDED, result.status());
+        assertNull(result.added());
+        verify(orderCartClient, times(1)).addOnce(anyLong(), any());
+    }
+
+    @Test
+    void shouldFailOnlyWhenCartConfirmsItemIsAbsent() {
+        stubProductSearch();
+        stubEmptyCart();
+        stubPromotion();
+        when(storefrontProductClient.getById(10000L)).thenReturn(ApiResponse.success(product(UPDATED_AT)));
+        BusinessResult preview = cartActionService.prepare(1001L, "conversation-1", Map.of(
+                "keyword", "华为Mate80", "skuKeyword", "白色", "quantity", 1
+        ));
+        when(orderCartClient.addOnce(anyLong(), any())).thenThrow(new RuntimeException("timeout"));
+        stubEmptyCart();
+
+        var result = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
+
+        assertEquals(ActionStatus.FAILED, result.status());
+        verify(orderCartClient, times(1)).addOnce(anyLong(), any());
+    }
+
+    @Test
+    void shouldMarkUnknownAndRefreshWithoutReplayingAdd() {
+        stubProductSearch();
+        stubEmptyCart();
+        stubPromotion();
+        when(storefrontProductClient.getById(10000L)).thenReturn(ApiResponse.success(product(UPDATED_AT)));
+        BusinessResult preview = cartActionService.prepare(1001L, "conversation-1", Map.of(
+                "keyword", "华为Mate80", "skuKeyword", "白色", "quantity", 1
+        ));
+        when(orderCartClient.addOnce(anyLong(), any())).thenThrow(new RuntimeException("timeout"));
+        when(orderCartClient.get(1001L)).thenThrow(new RuntimeException("cart unavailable"));
+
+        var unknown = cartActionService.confirm(1001L, "conversation-1", preview.action().actionId());
+        assertEquals(ActionStatus.UNKNOWN, unknown.status());
+
+        org.mockito.Mockito.doReturn(ApiResponse.success(cartWithSelectedSku())).when(orderCartClient).get(1001L);
+        var refreshed = cartActionService.refresh(1001L, "conversation-1", preview.action().actionId());
+
+        assertEquals(ActionStatus.SUCCEEDED, refreshed.status());
+        verify(orderCartClient, times(1)).addOnce(anyLong(), any());
+    }
+
+    private CartDTO cartWithSelectedSku() {
+        return new CartDTO(
+                List.of(new CartItemDTO(20000L, 1)), 1, new BigDecimal("3499.30")
+        );
     }
 
     private void stubProductSearch() {

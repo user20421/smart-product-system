@@ -24,6 +24,11 @@ public class PendingActionService {
         store.put(action);
     }
 
+    public PendingCartAction current(Long memberId, String conversationId) {
+        PendingCartAction action = store.findCurrent(memberId, conversationId);
+        return action == null ? null : get(memberId, conversationId, action.actionId);
+    }
+
     public PendingCartAction get(Long memberId, String conversationId, String actionId) {
         PendingCartAction action = store.find(actionId);
         if (action == null || !action.memberId.equals(memberId) || !action.conversationId.equals(conversationId)) {
@@ -57,8 +62,11 @@ public class PendingActionService {
             String message,
             Boolean added
     ) {
+        if (action.status != ActionStatus.EXECUTING && action.status != ActionStatus.UNKNOWN) {
+            throw new IllegalStateException("只有执行中或结果未知的操作可以更新结果");
+        }
         store.transition(
-                action.memberId, action.conversationId, action.actionId, ActionStatus.EXECUTING,
+                action.memberId, action.conversationId, action.actionId, action.status,
                 status, message, added, TERMINAL_TTL
         );
         return get(action.memberId, action.conversationId, action.actionId);
