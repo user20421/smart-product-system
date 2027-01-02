@@ -13,6 +13,7 @@ public record AfterSaleReviewView(
         Map<String, Object> facts,
         Map<String, Object> analysis,
         Map<String, Object> critic,
+        Map<String, Object> rules,
         int reviewRound,
         Map<String, Object> result,
         String createdAt,
