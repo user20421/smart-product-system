@@ -387,7 +387,8 @@ def verify():
             WHERE s.available_qty <> COALESCE((
                 SELECT SUM(CASE WHEN f.operation_type IN ('INBOUND', 'RESERVE', 'RELEASE', 'RESTOCK') THEN f.change_qty ELSE 0 END)
                 FROM smart_product_inventory.inventory_flow f
-                WHERE f.warehouse_id = s.warehouse_id AND f.sku_id = s.sku_id AND f.request_no LIKE 'DEV-%'
+                WHERE f.warehouse_id = s.warehouse_id AND f.sku_id = s.sku_id
+                AND (f.request_no LIKE 'DEV-%' OR f.request_no LIKE 'DEVO%' OR f.request_no LIKE 'DEVA%')
             ), 0);
     """, query=True)
     result = {row[0]: int(row[1]) for row in checks}

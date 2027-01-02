@@ -25,6 +25,21 @@ public class AfterSaleAssistantTools {
         return orderClient.context(afterSaleId);
     }
 
+    @McpTool(description = "Read the current after-sale assistant settings", generateOutputSchema = true,
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, openWorldHint = false))
+    public AfterSaleAssistantSettingResponse getAfterSaleAssistantSettings() {
+        return orderClient.settings();
+    }
+
+    @McpTool(description = "Read a bounded batch of pending after-sales not yet automatically reviewed", generateOutputSchema = true,
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, openWorldHint = false))
+    public AfterSalePendingListResponse getAfterSaleAutomaticPending(
+            @McpToolParam(description = "Maximum number of after-sale IDs, from 1 to 20") int limit,
+            @McpToolParam(description = "PREVIEW or ALL_AUTO") String mode
+    ) {
+        return new AfterSalePendingListResponse(orderClient.pendingAutomatic(limit, mode));
+    }
+
     @McpTool(description = "Approve or reject an after-sale with review ID and expected version", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false))
     public AfterSaleReviewResult executeAfterSaleReview(

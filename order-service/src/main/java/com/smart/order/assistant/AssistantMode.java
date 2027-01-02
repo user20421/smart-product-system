@@ -4,8 +4,9 @@ import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum AssistantMode {
-    REVIEW_ONLY("REVIEW_ONLY"),
-    AUTO("AUTO"),
+    PREVIEW("PREVIEW"),
+    SINGLE_AUTO("SINGLE_AUTO"),
+    ALL_AUTO("ALL_AUTO"),
     DISABLED("DISABLED");
 
     @EnumValue

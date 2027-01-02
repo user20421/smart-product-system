@@ -215,6 +215,11 @@ services:
       ALIYUN_API_KEY: ${ALIYUN_API_KEY:?ALIYUN_API_KEY is required for agent-service}
       OPENAI_BASE_URL: ${AGENT_OPENAI_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-qwen4-max}
+      AFTER_SALE_AUTO_SCHEDULER_ENABLED: ${AFTER_SALE_AUTO_SCHEDULER_ENABLED:-true}
+      AFTER_SALE_AUTO_ADMIN_ID: ${AFTER_SALE_AUTO_ADMIN_ID:-1}
+      AFTER_SALE_AUTO_INTERVAL_SECONDS: ${AFTER_SALE_AUTO_INTERVAL_SECONDS:-30}
+      AFTER_SALE_AUTO_BATCH_SIZE: ${AFTER_SALE_AUTO_BATCH_SIZE:-2}
+      AFTER_SALE_AUTO_DAILY_LIMIT: ${AFTER_SALE_AUTO_DAILY_LIMIT:-100}
     depends_on:
       redis:
         condition: service_healthy

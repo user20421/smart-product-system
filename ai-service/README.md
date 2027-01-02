@@ -51,7 +51,7 @@ AI 扩展服务提供会员对话与受控加购、智能售后管理入口及 J
 
 `AgentAfterSaleClient` 通过 Nacos 服务名 `agent-service` 调用 Python。管理员原始 token 不下传，Gateway 验证身份后由本服务传递 `X-Admin-Id`；Python 和内部业务接口同时校验 `X-Internal-Token`。
 
-`AfterSaleAssistantTools` 使用 `@McpTool` 发布五个工具：读取审核上下文、执行审批、读取执行结果、追加审核审计和读取审计时间线。写工具要求审核 ID、售后 ID、预期版本和明确决定；模型不能直接调用数据库，也不能绕过 Java 策略。
+`AfterSaleAssistantTools` 使用 `@McpTool` 发布七个工具：读取审核上下文、读取助手配置、领取有限批量的自动待审资料、执行审批、读取执行结果、追加审核审计和读取审计时间线。自动待审查询按当前模式排除重复任务；切换为全量审核时可复用仍有效的预审结果，无需再次调用模型。写工具要求审核 ID、售后 ID、预期版本和明确决定；模型不能直接调用数据库，也不能绕过 Java 策略。
 
 智能售后要求 `MCP_SERVER_ENABLED=true`。本地实验启动方式：
 
@@ -65,7 +65,7 @@ MCP 使用 WebMvc SSE，入口为 `/mcp/sse` 和 `/mcp/message`。`com.smart.ai.
 
 - 初审模型负责理由理解和总结，评审模型负责质量检查，最多三轮修订。
 - 模型只能降低自动化等级，不能把风险申请升级为自动通过。
-- 默认 `REVIEW_ONLY` 只生成建议；`AUTO` 才允许满足全部规则的低风险申请自动执行；`DISABLED` 不调用模型。
+- `PREVIEW` 由后台自动分批预审但不执行；`SINGLE_AUTO` 由管理员逐笔触发；`ALL_AUTO` 由后台持续分批审核；`DISABLED` 不调用模型。升级旧配置时默认停用，避免意外全量运行。
 - 自动通过金额上限默认 100 元，由 `order-service` 强制执行。
 - 执行前复核售后版本和状态；自动执行还复核当前模式和 Java 策略。
 - 执行异常先只读对账，不自动重放；每次状态变化追加到订单库审核审计。

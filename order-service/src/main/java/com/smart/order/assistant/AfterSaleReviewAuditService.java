@@ -59,6 +59,10 @@ public class AfterSaleReviewAuditService {
                 .toList();
     }
 
+    public List<Long> pendingAutomatic(int limit, AssistantMode mode) {
+        return auditMapper.findPendingAutomatic(limit, mode.getCode());
+    }
+
     private String write(Map<String, Object> value) {
         if (value == null || value.isEmpty()) {
             return null;

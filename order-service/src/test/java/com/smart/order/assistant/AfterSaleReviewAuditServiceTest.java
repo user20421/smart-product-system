@@ -29,7 +29,7 @@ class AfterSaleReviewAuditServiceTest {
     void shouldAppendAndListReviewAudit() {
         AfterSaleReviewAuditService service = new AfterSaleReviewAuditService(auditMapper, new ObjectMapper());
         AfterSaleReviewAuditRequest request = new AfterSaleReviewAuditRequest(
-                "R1", 2L, 0, "AUTO", "SUCCEEDED", "APPROVE", "审核完成",
+                "R1", 2L, 0, "ALL_AUTO", "SUCCEEDED", "APPROVE", "审核完成",
                 Map.of("summary", "通过"), Map.of(), Map.of("rule", "OK"), Map.of(), ""
         );
 
@@ -47,5 +47,14 @@ class AfterSaleReviewAuditServiceTest {
         List<AfterSaleReviewAuditResponse> result = service.list("R1", 1L);
         assertEquals(1, result.size());
         assertEquals("审核完成", result.getFirst().summary());
+    }
+
+    @Test
+    void shouldReadPendingAutomaticByMode() {
+        AfterSaleReviewAuditService service = new AfterSaleReviewAuditService(auditMapper, new ObjectMapper());
+        when(auditMapper.findPendingAutomatic(2, "ALL_AUTO")).thenReturn(List.of(11L, 22L));
+
+        assertEquals(List.of(11L, 22L), service.pendingAutomatic(2, AssistantMode.ALL_AUTO));
+        verify(auditMapper).findPendingAutomatic(2, "ALL_AUTO");
     }
 }

@@ -42,7 +42,7 @@ class AfterSalePolicyServiceTest {
         AfterSaleReviewContext expired = new AfterSaleReviewContext(
                 1L, "AS1", 2L, "ORD1", 3L, 0, "PENDING", "不想要了", 1, new BigDecimal("99.00"),
                 "2026-12-01T00:00:00", "", 200, "COMPLETED", new BigDecimal("99.00"), "SUCCESS",
-                new BigDecimal("99.00"), 0, 0, 0, context().items(), "MANUAL", "", List.of(), AssistantMode.AUTO,
+                new BigDecimal("99.00"), 0, 0, 0, context().items(), "MANUAL", "", List.of(), AssistantMode.SINGLE_AUTO,
                 new BigDecimal("100.00"), 7, true
         );
         assertEquals("REJECT", evaluate(expired).recommendation());
@@ -54,7 +54,7 @@ class AfterSalePolicyServiceTest {
         AfterSaleReviewContext context = new AfterSaleReviewContext(
                 1L, "AS1", 2L, "ORD1", 3L, 0, "PENDING", "", 1, new BigDecimal("99.00"),
                 "2027-01-01T00:00:00", "", 1, "COMPLETED", new BigDecimal("99.00"), "SUCCESS",
-                new BigDecimal("99.00"), 0, 0, 0, context().items(), "MANUAL", "", List.of(), AssistantMode.AUTO,
+                new BigDecimal("99.00"), 0, 0, 0, context().items(), "MANUAL", "", List.of(), AssistantMode.SINGLE_AUTO,
                 new BigDecimal("100.00"), 7, true
         );
         assertEquals("MANUAL", evaluate(context).recommendation());
@@ -66,7 +66,7 @@ class AfterSalePolicyServiceTest {
         AfterSaleReviewContext context = new AfterSaleReviewContext(
                 1L, "AS1", 2L, "ORD1", 3L, 0, "COMPLETED", "已完成", 1, new BigDecimal("99.00"),
                 "2027-01-01T00:00:00", "", 1, "COMPLETED", new BigDecimal("99.00"), "SUCCESS",
-                new BigDecimal("99.00"), 0, 0, 0, context().items(), "MANUAL", "", List.of(), AssistantMode.AUTO,
+                new BigDecimal("99.00"), 0, 0, 0, context().items(), "MANUAL", "", List.of(), AssistantMode.SINGLE_AUTO,
                 new BigDecimal("100.00"), 7, true
         );
         assertEquals("NO_ACTION", evaluate(context).recommendation());
@@ -104,7 +104,7 @@ class AfterSalePolicyServiceTest {
         return new AfterSaleReviewContext(
                 1L, "AS1", 2L, "ORD1", 3L, 0, "PENDING", "不想要了", 1, new BigDecimal("99.00"),
                 "2027-01-01T00:00:00", "", 1, "COMPLETED", new BigDecimal("99.00"), "SUCCESS",
-                new BigDecimal("99.00"), 0, 0, 0, List.of(item), "MANUAL", "", List.of(), AssistantMode.AUTO,
+                new BigDecimal("99.00"), 0, 0, 0, List.of(item), "MANUAL", "", List.of(), AssistantMode.SINGLE_AUTO,
                 new BigDecimal("100.00"), 7, true
         );
     }

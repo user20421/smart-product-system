@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 
 public record UpdateAfterSaleAssistantSettingRequest(
-        @NotNull @Pattern(regexp = "REVIEW_ONLY|AUTO|DISABLED") String mode,
+        @NotNull @Pattern(regexp = "PREVIEW|SINGLE_AUTO|ALL_AUTO|DISABLED") String mode,
         @NotNull @DecimalMin("0.00") BigDecimal autoApproveMaxAmount,
         @NotNull @Min(1) @Max(30) Integer afterSaleMaxAgeDays,
         @NotNull Boolean autoRejectEnabled,

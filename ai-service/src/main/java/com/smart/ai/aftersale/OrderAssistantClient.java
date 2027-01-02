@@ -20,6 +20,9 @@ public interface OrderAssistantClient {
     @GetMapping("/settings")
     AfterSaleAssistantSettingResponse settings();
 
+    @GetMapping("/pending-automatic")
+    List<Long> pendingAutomatic(@RequestParam int limit, @RequestParam String mode);
+
     @PutMapping("/settings")
     AfterSaleAssistantSettingResponse updateSettings(
             @RequestHeader("X-Admin-Id") Long adminId,

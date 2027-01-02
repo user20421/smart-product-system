@@ -140,6 +140,17 @@ public class AfterSaleAssistantService {
         return toResponse(requiredSetting());
     }
 
+    @Transactional(readOnly = true)
+    public List<Long> pendingAutomatic(int limit, AssistantMode mode) {
+        if (limit < 1 || limit > 20) {
+            throw new IllegalArgumentException("自动任务批量大小必须在 1 到 20 之间");
+        }
+        if (mode != AssistantMode.PREVIEW && mode != AssistantMode.ALL_AUTO) {
+            throw new IllegalArgumentException("当前模式不支持自动领取");
+        }
+        return auditService.pendingAutomatic(limit, mode);
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public AssistantSettingResponse updateSettings(Long adminId, UpdateAssistantSettingRequest request) {
         AfterSaleAssistantSettingEntity setting = requiredSetting();
@@ -172,7 +183,7 @@ public class AfterSaleAssistantService {
             throw conflict("售后申请已变化，请重新审核");
         }
         if (request.automatic()) {
-            if (requiredSetting().getMode() != AssistantMode.AUTO) {
+            if (!Set.of(AssistantMode.SINGLE_AUTO, AssistantMode.ALL_AUTO).contains(requiredSetting().getMode())) {
                 throw conflict("自动审核模式已关闭，本次未执行");
             }
             String recommendation = context(current.getId()).policyRecommendation();

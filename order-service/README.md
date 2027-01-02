@@ -58,7 +58,8 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 
 `assistant` 包聚合订单、支付、售后明细、历史申请和助手配置，为 Python 智能体提供真实审核资料。`AfterSalePolicyService` 独立校验订单状态、支付、退款金额、申请数量、重复待审、售后期限和自动通过金额上限，模型不能覆盖这些硬性结论。
 
-- 配置保存于 `after_sale_assistant_setting`，支持 `REVIEW_ONLY`、`AUTO`、`DISABLED`，默认自动通过上限 100 元、售后期限 7 天。
+- 配置保存于 `after_sale_assistant_setting`，支持 `PREVIEW`（后台自动预审）、`SINGLE_AUTO`（单笔自动审核）、`ALL_AUTO`（全部自动审核）和 `DISABLED`；默认停用，自动通过上限 100 元、售后期限 7 天。
+- 内部待审接口按最早申请顺序和当前模式返回有限批量，通过自动审核审计排除已处理申请；全量模式可复用有效预审结果，避免重复调用模型。
 - `AfterSaleService.approveReviewed` 和 `rejectReviewed` 复用传统审批、退款与库存回补逻辑，执行前校验审核 ID 和预期版本。
 - 自动执行还会复核当前模式及 Java 策略；已处理或状态变化的申请不会重复执行。
 - `after_sale_review_audit` 追加保存每次审核状态、决定、总结和执行消息，不提供更新或删除业务接口。
