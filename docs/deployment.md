@@ -23,11 +23,11 @@ Nacos Server 与客户端统一使用 `3.0.3`。配置模板位于 `deploy/nacos
 ## Compose 文件
 
 - `compose.yaml`：开发基础设施及可选中间件 Profile。
-- `compose.deploy.yaml`：六个后端服务和前端的容器构建与运行。
+- `compose.deploy.yaml`：六个 Java 服务、Python 智能体服务和前端的容器构建与运行。
 - `compose.prod.yaml`：生产 Profile、镜像名称、鉴权和必需环境变量覆盖。
 - `compose.search.yaml`：显式声明商品服务使用 Elasticsearch 及其健康依赖；当前基础编排已默认启动 ES。
 
-后端镜像使用 Java 21 JRE 和 UID/GID `10001` 的非 root 用户。前端由 `../smart-product-ui/deploy/docker/frontend.Dockerfile` 多阶段构建，Nginx 配置位于 `../smart-product-ui/deploy/nginx.conf`。
+后端镜像使用 Java 21 JRE 和 UID/GID `10001` 的非 root 用户。Python 镜像由 `../smart-product-python/deploy/docker/agent.Dockerfile` 构建，使用 Python 3.12、锁定依赖和相同的非 root UID/GID。前端由 `../smart-product-ui/deploy/docker/frontend.Dockerfile` 多阶段构建，Nginx 配置位于 `../smart-product-ui/deploy/nginx.conf`。
 
 ## 本地应用容器演练
 
@@ -38,7 +38,7 @@ Nacos Server 与客户端统一使用 `3.0.3`。配置模板位于 `deploy/nacos
 docker compose -f compose.yaml -f compose.deploy.yaml up -d --build
 ```
 
-默认使用 `local` Profile、现有开发数据卷和 Elasticsearch，启动六个后端及前端。MinIO、SkyWalking 和 Sentinel 仍由各自 Profile 控制。
+默认使用 `local` Profile、现有开发数据卷和 Elasticsearch，启动六个 Java 服务、Python 智能体及前端。AI 服务自动开启 MCP，Python 以 `agent-service` 注册到 Nacos。MinIO、SkyWalking 和 Sentinel 仍由各自 Profile 控制。启动前必须设置 `ALIYUN_API_KEY`。
 
 常用命令：
 
@@ -48,7 +48,7 @@ docker logs --tail 100 smart-product-catalog-service
 OPS_APP_CHECK_MODE=container python deploy/ops/health_check.py --apps
 ```
 
-商城入口为 `http://127.0.0.1:5173/storefront`，Gateway 为 `http://127.0.0.1:8080`。基础镜像默认通过 DaoCloud 拉取，可使用 `BACKEND_BASE_IMAGE`、`NODE_BASE_IMAGE`、`NGINX_BASE_IMAGE` 覆盖。
+商城入口为 `http://127.0.0.1:5173/storefront`，Gateway 为 `http://127.0.0.1:8080`，Python 健康检查为 `http://127.0.0.1:8090/healthz`。基础镜像默认通过 DaoCloud 拉取，可使用 `BACKEND_BASE_IMAGE`、`PYTHON_BASE_IMAGE`、`NODE_BASE_IMAGE`、`NGINX_BASE_IMAGE` 覆盖。
 
 ## 生产部署
 
@@ -60,7 +60,7 @@ OPS_APP_CHECK_MODE=container python deploy/ops/health_check.py --apps
 cp .env.example .env
 ```
 
-替换所有 `change_me`、数据库账号、JWT、内部服务凭证、Nacos 密钥和前端域名。`NACOS_AUTH_TOKEN` 必须是解码后不少于 32 字节的 Base64 字符串，可执行：
+替换所有 `change_me`、数据库账号、JWT、内部服务凭证、Nacos 密钥和前端域名。Java 的 `OPENAI_BASE_URL` 以 `/compatible-mode` 结尾，Python 的 `AGENT_OPENAI_BASE_URL` 以 `/compatible-mode/v1` 结尾，两者不可混用。`NACOS_AUTH_TOKEN` 必须是解码后不少于 32 字节的 Base64 字符串，可执行：
 
 ```bash
 python -c "import secrets,base64;print(base64.b64encode(secrets.token_bytes(48)).decode())"

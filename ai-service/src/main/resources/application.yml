@@ -56,6 +56,14 @@ spring:
         sse-endpoint: /mcp/sse
         sse-message-endpoint: /mcp/message
 
+feign:
+  client:
+    config:
+      agentAfterSaleClient:
+        connectTimeout: 5000
+        readTimeout: 240000
+        loggerLevel: basic
+
 ai:
   chat:
     key-prefix: ${AI_CHAT_KEY_PREFIX:ai:}

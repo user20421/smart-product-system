@@ -159,6 +159,22 @@ public class AfterSaleService {
         return detailForMember(memberId, afterSale.getId());
     }
 
+    public AfterSaleResponse approveReviewed(Long afterSaleId, Integer expectedVersion) {
+        assertReviewVersion(afterSaleId, expectedVersion);
+        return approve(afterSaleId);
+    }
+
+    public AfterSaleResponse rejectReviewed(Long afterSaleId, Integer expectedVersion) {
+        assertReviewVersion(afterSaleId, expectedVersion);
+        return reject(afterSaleId);
+    }
+
+    private void assertReviewVersion(Long afterSaleId, Integer expectedVersion) {
+        if (!getRequiredAfterSale(afterSaleId).getVersion().equals(expectedVersion)) {
+            throw new BusinessException("AFTER_SALE_VERSION_CONFLICT", "售后申请已变化，请重新审核", HttpStatus.CONFLICT);
+        }
+    }
+
     public AfterSaleResponse approve(Long afterSaleId) {
         AfterSaleEntity afterSale = getRequiredAfterSale(afterSaleId);
         if (afterSale.getStatus() == AfterSaleStatus.COMPLETED) {

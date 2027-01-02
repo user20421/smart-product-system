@@ -61,11 +61,15 @@ Python 智能体连通性测试需要先启动 `../smart-product-python` 和 Nac
 
 Java MCP Tool 实验使用 `MCP_SERVER_ENABLED=true` 启动 AI 服务，然后在 Python 环境执行 `python scripts/mcp_echo_client.py`。客户端通过 SSE 完成工具发现和 `agentEcho` 调用，默认关闭 MCP Server，不影响日常测试。
 
-运营巡检的真实集成测试需要先启动 Python、Nacos 及全部业务服务，再执行 `AGENT_SMOKE_ENABLED=true ./mvnw -pl ai-service -am -Dtest=AgentInspectionClientIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test`。该测试验证管理员巡检报告、三个只读 MCP 工具及最近报告契约，未启用环境变量时自动跳过。
+智能售后真实验收需要启动基础设施、六个 Java 服务及 Python，并以 `MCP_SERVER_ENABLED=true` 启动 AI 服务。在 `../smart-product-python` 执行：
 
-主动巡检验证使用短周期临时 Python 实例，设置 `INSPECTION_SCHEDULE_INITIAL_DELAY_SECONDS=1`、`INSPECTION_SCHEDULE_INTERVAL_SECONDS=2`、`NACOS_DISCOVERY_ENABLED=false`，确认日志出现 `Scheduled inspection completed` 后停止临时实例。模型摘要验证手动执行与连续读取，要求摘要事实校验通过且后续读取不重复调用模型。
+```bash
+conda run --no-capture-output -n smart-product-python python scripts/after_sale_assistant_smoke.py all
+```
 
-索引动作真实验收需要启动带 `MCP_SERVER_ENABLED=true` 的 AI 服务、商品服务、Python、Gateway 和基础设施。先保存并删除一条 ES 文档制造可恢复差异，验证取消不重建，再预览并确认执行；结果未知时只读刷新，直到 MySQL 与 ES 数量一致且 Outbox 和消费队列追平。最后验证重复确认不重复执行并恢复测试文档。全量商品事件可能需要数分钟，不应以短时间等待代替最终对账。
+脚本真实调用 `qwen4-max` 和完整管理链路，顺序验证预审后管理员同意、自动通过、明确违规自动拒绝、高额转人工、证据不足转人工及停用模式。每个场景创建隔离会员、订单、支付、售后和库存扣减流水，验证退款、回补与审计后清理测试数据。确保模型额度可用，不把模型调用纳入常规单元测试或压力测试。
+
+中断恢复验收应在执行结果未知时重启 Python，确认只读复核不重复审批；已有 `APPROVED` 售后由订单服务现有恢复任务完成退款与库存回补。模型故障、评审三轮不通过、重复确认和取消另有确定性场景验证。
 
 ## 前端验证
 
@@ -79,7 +83,7 @@ npm run test:e2e
 
 Playwright 使用本机 Chrome/Chromium，自动启动或复用 `127.0.0.1:5173` 的 Vite 服务。运行端到端测试前需要后端 Gateway 和业务服务可用。
 
-当前 38 项浏览器测试覆盖商城、会员与后台导航、身份权限、分页、订单履约售后、限时抢购、会员 AI、运营巡检、索引动作恢复和审计。
+浏览器测试覆盖商城、会员与后台导航、身份权限、分页、订单履约售后、限时抢购、会员 AI，以及智能售后预审确认、自动拒绝、人工兜底、模式切换、未知结果复核和审计。
 
 ## 开发测试数据
 
@@ -159,11 +163,12 @@ python deploy/load/load_test.py cleanup
 ### 已完成验收
 
 - 后端共享环境和 Testcontainers 隔离环境的完整 `clean verify` 均通过。
-- 前端 38 项浏览器测试通过。
+- 前端 34 项浏览器测试通过，其中智能售后 5 项。
 - Redis、RabbitMQ、Elasticsearch 和 MySQL 故障专项完成，覆盖恢复、补偿和业务对账。
 - 商品全量重建 12030 个事件通过，最终开发数据对账为 12000 个商品、20000 笔订单和 52668 条库存流水，无孤儿记录、负库存或库存不匹配。
-- 运营巡检索引动作已实测：匿名 `401`、会员 `403`，取消不执行；删除单条 ES 文档后通过完整管理链路重建，184.5 秒完成复检，MySQL/ES 均为 10826、Outbox 为 0，重复确认保持成功且不重复执行。缺失文档的外部版本冲突恢复另有单元测试和真实 ES 集成测试。
-- 收尾专项覆盖同数量但名称错误、ES 毫秒精度、缺失字段 MCP Schema、Python 进程重启恢复、Redis 停止时快速 503 与恢复、审计时间线和 MCP 会话复用。完整验收生成 12030 条事件并写入完整 MySQL 审计，随后已清理测试事件和审计数据。
+- 智能售后已实测预审后管理员同意、自动通过、明确违规自动拒绝、高额与证据不足转人工、停用模式不调用模型；退款、库存回补和审计均完成真实对账。
+- 智能售后已验证 Python 重启恢复：已有 `APPROVED` 售后不重复审批，现有恢复任务完成退款和库存回补，审计记录 `UNKNOWN → UNKNOWN → SUCCEEDED`。
+- 商品缺失文档的外部版本冲突恢复有单元测试和真实 ES 集成测试；旧巡检功能及其审计表已移除。
 - Nacos 3.0.3 连续观察 1800 秒，除两次主动配置变更外无额外重复配置推送。
 - 生产 Profile、Nacos 鉴权、数据库初始化、主从复制、全部容器启动和空实例备份恢复已实测。
 - 最终验证备份大小 402542 字节，SHA256 为 `6b81b2eb2afd7d9fb9ae187b7e714ac09bf2514b261ee074762749cfbd9499b2`；空实例恢复后四个业务库 28 张表记录数一致。

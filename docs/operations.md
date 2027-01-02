@@ -10,7 +10,7 @@
 python deploy/ops/health_check.py --apps
 ```
 
-检查 MySQL 主从、Redis、RabbitMQ、Elasticsearch、Nacos，以及六个业务服务。全容器部署设置：
+检查 MySQL 主从、Redis、RabbitMQ、Elasticsearch、Nacos，以及六个 Java 服务和 Python 智能体服务。全容器部署设置：
 
 ```bash
 OPS_APP_CHECK_MODE=container python deploy/ops/health_check.py --apps
@@ -153,7 +153,7 @@ python deploy/ops/fault_drill.py elasticsearch
 python deploy/ops/fault_drill.py redis --execute
 ```
 
-脚本检查 MySQL、六个应用和数据基线，RabbitMQ 有未处理消息时拒绝演练；随后开启维护模式、停止并恢复目标、核对业务数据。恢复成功才关闭维护模式，失败时保持维护状态。
+脚本检查 MySQL、七个应用和数据基线，RabbitMQ 有未处理消息时拒绝演练；随后开启维护模式、停止并恢复目标、核对业务数据。恢复成功才关闭维护模式，失败时保持维护状态。
 
 演练脚本面向本地开发环境。生产鉴权环境按照本文手动步骤执行，并提前确认维护窗口和回退方案。
 
@@ -176,12 +176,14 @@ python deploy/ops/fault_drill.py redis --execute
 
 运维负责位点、备份和切换执行，开发负责业务对账与补偿。任何不一致都必须保留记录并完成补偿后才能恢复访问。
 
-## 运营巡检动作审计与恢复
+## 智能售后审计与恢复
 
-索引重建在商品库 `product_maintenance_audit` 中追加保存管理员、动作 ID、预览、工具结果、是否已发起执行和状态变化时间。可替换动作 ID 查询完整时间线：
+每次审核在订单库 `after_sale_review_audit` 追加保存审核 ID、售后 ID、管理员、状态、决定、总结、执行消息和时间。可在管理后台审核抽屉查看时间线，或替换审核 ID 查询：
 
 ```bash
-docker exec smart-product-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT action_id, admin_id, status, attempted, result_json, created_at FROM smart_product_catalog.product_maintenance_audit WHERE action_id='替换为动作ID' ORDER BY id;"
+docker exec smart-product-mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT review_id, after_sale_id, admin_id, status, decision, summary, message, created_at FROM smart_product_order.after_sale_review_audit WHERE review_id='替换为审核ID' ORDER BY id;"
 ```
 
-`EXECUTING` 超过 120 秒后，Python 会按中断执行只读复检：未发起重建且仍有差异时结束为 `FAILED`，已发起重建但结果不明时保持 `UNKNOWN`。恢复过程中不会自动重放重建。管理员可在后台持续刷新未知结果；需要重新评估时先关闭该未知操作，再生成新预览。MySQL 审计用于追查，Redis 中的操作状态默认只保留 1 小时。
+`EXECUTING` 超过配置时间后，Python 启动恢复或管理员刷新时执行只读复核：未发起执行则结束预览；已发起但结果不明时保持 `UNKNOWN`，不自动重放审批。已变成 `APPROVED` 的售后由订单服务现有恢复任务完成退款与库存回补。
+
+Redis 审核预览默认保留 30 分钟，MySQL 审计长期保留。处理未知结果时先核对售后状态、退款记录、库存流水和审计，再决定人工补偿；不要重复点击或重新发起自动审批来代替对账。模型异常、额度不足或评审不通过只影响智能预审，传统人工售后审核仍可使用。

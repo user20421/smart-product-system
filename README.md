@@ -7,10 +7,10 @@
 ## 功能与角色
 
 - **商城与会员**：商品搜索、注册登录、资料与地址、购物车、下单、支付、确认收货和售后申请。
-- **管理后台**：分类、品牌、SPU/SKU、图片、库存、发货、售后审核和运营巡检；系统仅保留一个固定管理员。
+- **管理后台**：分类、品牌、SPU/SKU、图片、库存、发货、传统售后审核和智能售后助手；系统仅保留一个固定管理员。
 - **限时抢购**：每 30 分钟统一选择 3 个 SPU，全部 SKU 七折，同一窗口内所有用户看到相同活动。
 - **可靠性**：订单状态机、幂等请求、库存条件更新、Outbox、MQ 确认与补偿、缓存防护及自动恢复。
-- **AI 扩展**：会员对话、商品与订单查询、加购二次确认，以及管理端运营巡检、模型摘要、经确认的索引重建和持久化操作审计；不属于核心交易链路。
+- **AI 扩展**：会员对话、商品与订单查询、加购二次确认，以及由 LangGraph 初审与评审模型协作的智能售后预审、受控执行和持久化审计；不替代核心交易规则。
 
 ## 总体架构
 
@@ -27,6 +27,8 @@ flowchart LR
     ORDER -->|Feign| INVENTORY
     AI -->|Feign| CATALOG
     AI -->|Feign| ORDER
+    AI -->|Nacos / Feign| AGENT[agent-service Python]
+    AGENT -->|MCP / SSE| AI
     USER --> DB[(MySQL)]
     CATALOG --> DB
     INVENTORY --> DB
@@ -54,7 +56,7 @@ MySQL 是业务数据的权威来源。主库负责写入和强一致查询，�
 | [user-service](user-service/README.md) | 管理员、会员、登录会话和收货地址 | 8082 |
 | [inventory-service](inventory-service/README.md) | 仓库、库存预占、扣减、释放、回补和流水 | 8083 |
 | [order-service](order-service/README.md) | 购物车、订单、支付、履约和售后 | 8087 |
-| [ai-service](ai-service/README.md) | 会员 AI、运营巡检 MCP 工具和管理动作适配 | 8088 |
+| [ai-service](ai-service/README.md) | 会员 AI、智能售后管理入口和 MCP 工具 | 8088 |
 
 ### 共享模块
 
@@ -65,7 +67,7 @@ MySQL 是业务数据的权威来源。主库负责写入和强一致查询，�
 
 共享模块构建为 JAR，由使用它们的服务引入，不单独启动。
 
-前端位于同级目录 `../smart-product-ui`，其功能、结构和命令见前端根 `README.md`。Python 智能体扩展位于 `../smart-product-python`，使用独立 Conda 环境和 FastAPI，通过 Nacos 服务名 `agent-service` 提供运营巡检、摘要缓存和受控索引动作。
+前端位于同级目录 `../smart-product-ui`，其功能、结构和命令见前端根 `README.md`。Python 智能体服务位于 `../smart-product-python`，使用独立 Conda 环境、FastAPI 和 LangGraph，通过 Nacos 服务名 `agent-service` 提供智能售后初审、评审、状态编排和受控执行，默认端口 `8090`。
 
 ## 快速启动
 
@@ -75,6 +77,8 @@ MySQL 是业务数据的权威来源。主库负责写入和强一致查询，�
 - Node.js 24 和 npm。
 - Docker Desktop。
 - Python 3，用于 MySQL 复制配置、健康检查、备份和压测脚本。
+- Conda 与 Python 3.12，用于独立智能体服务；完整容器部署时可不安装本地 Conda 环境。
+- `ALIYUN_API_KEY`，供会员 AI 和智能售后真实模型调用。
 
 ### 1. 启动基础设施
 
@@ -100,11 +104,20 @@ java -jar user-service/target/user-service-0.0.1-SNAPSHOT.jar
 java -jar inventory-service/target/inventory-service-0.0.1-SNAPSHOT.jar
 java -jar catalog-service/target/catalog-service-0.0.1-SNAPSHOT.jar
 java -jar order-service/target/order-service-0.0.1-SNAPSHOT.jar
-java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.jar
+$env:MCP_SERVER_ENABLED="true"; java -jar ai-service/target/ai-service-0.0.1-SNAPSHOT.jar
 java -jar gateway/target/gateway-0.0.1-SNAPSHOT.jar
 ```
 
-### 3. 启动前端
+### 3. 启动 Python 智能体
+
+```powershell
+cd ../smart-product-python
+conda run -n smart-product-python python -m uvicorn app.main:app --host 127.0.0.1 --port 8090
+```
+
+首次使用先按该项目 `README.md` 创建环境并配置 `.env`。
+
+### 4. 启动前端
 
 ```powershell
 cd ../smart-product-ui
@@ -118,6 +131,7 @@ npm run dev
 - 管理后台：`http://127.0.0.1:5173/admin`
 - 会员注册：`http://127.0.0.1:5173/member/register`
 - Gateway：`http://127.0.0.1:8080`
+- Python 智能体健康检查：`http://127.0.0.1:8090/healthz`
 - Nacos 控制台：`http://127.0.0.1:18080`
 
 本地演示账号：
@@ -137,7 +151,7 @@ npm run dev
 | MinIO | 可选，使用 `minio` Profile 启动 |
 | Sentinel Dashboard、SkyWalking | 按需启用对应 Profile |
 | 后端与前端应用容器 | 仅部署或部署验证时启动 |
-| AI | 独立扩展服务，核心交易不依赖其可用性 |
+| AI 与 Python 智能体 | 独立扩展服务，智能售后需开启 Java MCP；核心交易不依赖其可用性 |
 
 Redis 固定使用 `noeviction` 保护会话与锁。MySQL 固定两台实例，主库严重故障由开发和运维人工核验、切换与对账。
 

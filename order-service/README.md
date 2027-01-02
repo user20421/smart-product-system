@@ -27,6 +27,7 @@ Feign 默认连接超时 2 秒、读取超时 5 秒；Sentinel 提供熔断保�
 | `/api/admin/after-sales/**` | 售后查询、审批通过和拒绝 |
 | `/api/internal/orders/**` | AI 查询会员近期订单 |
 | `/api/internal/cart/members/**` | AI 购物车查询与确认后加购 |
+| `/api/internal/orders/assistant/**` | 智能售后资料、配置、执行、复核和审计，仅限内部服务凭证 |
 
 ## 数据所有权
 
@@ -53,14 +54,15 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 
 分布式锁仅用于多实例任务互斥，订单状态、支付幂等、库存约束和数据库事务才是正确性的最终保障。
 
-## 运营巡检接口
+## 智能售后助手
 
-`GET /api/internal/orders/inspection/after-sales?staleHours=24&limit=5` 返回售后积压数据，仅限内部服务凭证调用。
+`assistant` 包聚合订单、支付、售后明细、历史申请和助手配置，为 Python 智能体提供真实审核资料。`AfterSalePolicyService` 独立校验订单状态、支付、退款金额、申请数量、重复待审、售后期限和自动通过金额上限，模型不能覆盖这些硬性结论。
 
-- 统计全部待审核申请及超过阈值的申请数量。
-- 返回最长等待小时数和最老的 5 条申请。
-- 阈值支持 1～168 小时，每次最多返回 5 条。
-- 不包含订单、会员或退款明细等不必要敏感数据。
+- 配置保存于 `after_sale_assistant_setting`，支持 `REVIEW_ONLY`、`AUTO`、`DISABLED`，默认自动通过上限 100 元、售后期限 7 天。
+- `AfterSaleService.approveReviewed` 和 `rejectReviewed` 复用传统审批、退款与库存回补逻辑，执行前校验审核 ID 和预期版本。
+- 自动执行还会复核当前模式及 Java 策略；已处理或状态变化的申请不会重复执行。
+- `after_sale_review_audit` 追加保存每次审核状态、决定、总结和执行消息，不提供更新或删除业务接口。
+- 执行异常通过结果接口只读对账，已审核通过但未完成回补的单据继续由现有售后恢复任务处理。
 
 ## 主要配置
 

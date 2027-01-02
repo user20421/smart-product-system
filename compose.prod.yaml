@@ -82,6 +82,16 @@ services:
     environment:
       <<: *prod-backend-environment
 
+  agent-service:
+    image: smart-product/agent-service:prod
+    environment:
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:?set NACOS_NAMESPACE}
+      NACOS_GROUP: ${NACOS_CONFIG_GROUP:-DEFAULT_GROUP}
+      NACOS_USERNAME: ${NACOS_USERNAME:?set NACOS_USERNAME}
+      NACOS_PASSWORD: ${NACOS_PASSWORD:?set NACOS_PASSWORD}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?set INTERNAL_SERVICE_TOKEN}
+      ALIYUN_API_KEY: ${ALIYUN_API_KEY:?set ALIYUN_API_KEY}
+
   gateway:
     image: smart-product/gateway:prod
     environment:

@@ -31,8 +31,9 @@ Redis 会话存储异常时返回 `503 AUTH_SERVICE_UNAVAILABLE`，不会仅凭 
 | `/api/admin/inventory/**`、`/api/admin/warehouses/**` | `inventory-service` |
 | `/api/orders/**`、`/api/cart/**`、`/api/admin/orders/**`、`/api/admin/after-sales/**` | `order-service` |
 | `/api/member/ai/**` | `ai-service` |
+| `/api/admin/after-sales/assistant/**` | `ai-service` |
 
-完整路由以 [application.yml](src/main/resources/application.yml) 为准。普通请求默认响应超时 10 秒，AI 路由 60 秒，商品全量重建路由 300 秒。
+完整路由以 [application.yml](src/main/resources/application.yml) 为准。普通请求默认响应超时 10 秒，会员 AI 路由 60 秒，智能售后审核路由 240 秒，商品全量重建路由 300 秒。
 
 ## 运维能力
 
@@ -41,9 +42,9 @@ Redis 会话存储异常时返回 `503 AUTH_SERVICE_UNAVAILABLE`，不会仅凭 
 - **限流**：Sentinel 规则通过 Nacos 的 `SENTINEL_GROUP` 下发，触发时返回 HTTP 429。
 - **安全响应头**：统一补充内容类型、iframe 和 Referrer 等安全策略。
 
-## 运营巡检路由
+## 智能售后路由
 
-`/api/admin/inspections/**` 转发到 `ai-service`，响应超时为 60 秒。GET 要求 `inspection:view`，其他方法要求 `inspection:manage`；管理员通配权限可通过，普通会员不能调用。
+`/api/admin/after-sales/assistant/**` 优先转发到 `ai-service`，避免被订单服务的普通售后路由截获。GET 要求 `order:view`，其他方法要求 `order:manage`；管理员通配权限可通过，普通会员返回 403。
 
 ## 主要配置
 

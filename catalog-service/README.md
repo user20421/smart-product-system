@@ -71,17 +71,6 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 
 生产目录创建、授权和备份见 [部署指南](../docs/deployment.md) 与 [运维指南](../docs/operations.md)。
 
-## 运营巡检接口
-
-`GET /api/internal/products/inspection/search-consistency` 返回搜索一致性数据，`POST /api/internal/products/maintenance/reindex` 复用现有 `ProductService.reindexAll()` 生成全量索引事件，均仅限内部服务凭证调用。
-
-- MySQL 上架商品数、ES 文档数及两者差值。
-- 最近 5 个上架商品的 ID、名称、编号、状态和更新时间抽样比对；ES 日期按毫秒与 MySQL 比较，避免精度误报。
-- `PENDING` 和 `RETRY` 状态的 Outbox 数量，避免把正常同步延迟直接误判为索引异常。
-- MySQL 搜索模式下不访问 Elasticsearch，返回 `backend=mysql` 和 MySQL 上架商品数。
-
-`POST /api/internal/products/maintenance/audit` 追加管理员操作审计，`GET /api/internal/products/maintenance/audit?actionId=...` 按管理员查询时间线。V15 迁移新增 `product_maintenance_audit` 表，记录操作 ID、管理员、状态、预览、工具结果、是否已发起执行和审计时间；不提供更新或删除业务接口。
-
 ## 主要配置
 
 - 数据库：`MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`

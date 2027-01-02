@@ -17,7 +17,15 @@ TARGETS = {
     'rabbitmq': 'smart-product-rabbitmq',
     'elasticsearch': 'smart-product-elasticsearch',
 }
-APPS = (8080, 8081, 8082, 8083, 8087, 8088)
+APPS = {
+    8080: '/actuator/health',
+    8081: '/actuator/health',
+    8082: '/actuator/health',
+    8083: '/actuator/health',
+    8087: '/actuator/health',
+    8088: '/actuator/health',
+    8090: '/healthz',
+}
 
 
 def run(args, timeout=60):
@@ -57,7 +65,10 @@ def container_healthy(container):
 
 
 def apps_healthy():
-    return all(http_json(f'http://127.0.0.1:{port}/actuator/health').get('status') == 'UP' for port in APPS)
+    return all(
+        http_json(f'http://127.0.0.1:{port}{health_path}').get('status') == 'UP'
+        for port, health_path in APPS.items()
+    )
 
 
 def data_snapshot():
@@ -97,7 +108,7 @@ def preflight(target, container):
         raise RuntimeError('MySQL 主库不健康，拒绝演练')
     if not container_healthy(container):
         raise RuntimeError('目标容器不健康，拒绝演练')
-    wait_until(apps_healthy, '六个业务服务', timeout=15)
+    wait_until(apps_healthy, '七个业务服务', timeout=15)
     if target == 'rabbitmq':
         for queue in ('product.search.queue', 'order.payment.expiration.cancel', 'product.search.dead-letter.queue'):
             messages = int(rabbitmq_queue(queue).get('messages', 0))
@@ -154,7 +165,7 @@ def drill(target, execute):
         run(['docker', 'start', container], timeout=30)
         wait_until(lambda: container_healthy(container), container)
         wait_until(lambda: verify_target(target) is None, f'{target} 功能', timeout=60)
-        wait_until(apps_healthy, '六个业务服务')
+        wait_until(apps_healthy, '七个业务服务')
         after = data_snapshot()
         if after != before:
             raise RuntimeError(f'演练前后业务数据数量变化: {before} -> {after}')

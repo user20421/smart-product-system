@@ -139,10 +139,6 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             return "system:user";
         }
 
-        if (path.startsWith("/api/admin/inspections")) {
-            return readOnly(request) ? "inspection:view" : "inspection:manage";
-        }
-
         String domain = null;
         if (path.startsWith("/api/admin/products") || path.startsWith("/api/admin/files") || path.startsWith("/api/admin/skus")) {
             domain = "product";
@@ -152,6 +148,8 @@ public class AuthenticationFilter implements GlobalFilter, Ordered {
             domain = "brand";
         } else if (path.startsWith("/api/admin/inventory") || path.startsWith("/api/admin/warehouses")) {
             domain = "inventory";
+        } else if (path.startsWith("/api/admin/orders") || path.startsWith("/api/admin/after-sales")) {
+            domain = "order";
         }
         if (domain == null) {
             return null;

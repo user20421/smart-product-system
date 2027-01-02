@@ -18,12 +18,13 @@ CONTAINERS = {
     'Nacos': 'smart-product-nacos',
 }
 APPS = {
-    'Gateway': ('smart-product-gateway', 8080),
-    '商品服务': ('smart-product-catalog-service', 8081),
-    '用户服务': ('smart-product-user-service', 8082),
-    '库存服务': ('smart-product-inventory-service', 8083),
-    '订单服务': ('smart-product-order-service', 8087),
-    'AI 扩展服务': ('smart-product-ai-service', 8088),
+    'Gateway': ('smart-product-gateway', 8080, '/actuator/health'),
+    '商品服务': ('smart-product-catalog-service', 8081, '/actuator/health'),
+    '用户服务': ('smart-product-user-service', 8082, '/actuator/health'),
+    '库存服务': ('smart-product-inventory-service', 8083, '/actuator/health'),
+    '订单服务': ('smart-product-order-service', 8087, '/actuator/health'),
+    'AI 扩展服务': ('smart-product-ai-service', 8088, '/actuator/health'),
+    'Python 智能体服务': ('smart-product-agent-service', 8090, '/healthz'),
 }
 
 
@@ -223,8 +224,8 @@ def check_nacos(report):
 
 def check_apps(report):
     container_mode = os.environ.get('OPS_APP_CHECK_MODE') == 'container'
-    for name, (container, port) in APPS.items():
-        def check(name=name, container=container, port=port):
+    for name, (container, port, health_path) in APPS.items():
+        def check(name=name, container=container, port=port, health_path=health_path):
             if container_mode:
                 status = command(['docker', 'inspect', '--format', '{{.State.Health.Status}}', container])
                 if status == 'healthy':
@@ -232,7 +233,7 @@ def check_apps(report):
                 else:
                     report.fail(name, f'容器状态={status}')
             else:
-                health = http_json(f'http://127.0.0.1:{port}/actuator/health')
+                health = http_json(f'http://127.0.0.1:{port}{health_path}')
                 if health.get('status') == 'UP':
                     report.ok(name, 'UP')
                 else:
@@ -243,7 +244,7 @@ def check_apps(report):
 def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description='Smart Product 基础设施与业务健康告警')
-    parser.add_argument('--apps', action='store_true', help='同时要求六个本地业务服务健康')
+    parser.add_argument('--apps', action='store_true', help='同时要求七个本地业务服务健康')
     args = parser.parse_args()
     report = Report()
     check_containers(report)
