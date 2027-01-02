@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smart.order.infrastructure.mapper.AfterSaleReviewAuditMapper;
+import com.smart.order.infrastructure.mapper.AfterSaleReviewStatusCount;
 import com.smart.order.infrastructure.po.AfterSaleReviewAuditEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +62,10 @@ public class AfterSaleReviewAuditService {
 
     public List<Long> pendingAutomatic(int limit, AssistantMode mode) {
         return auditMapper.findPendingAutomatic(limit, mode.getCode());
+    }
+
+    public List<AfterSaleReviewStatusCount> automaticDailyStatusCounts() {
+        return auditMapper.findAutomaticDailyStatusCounts();
     }
 
     private String write(Map<String, Object> value) {

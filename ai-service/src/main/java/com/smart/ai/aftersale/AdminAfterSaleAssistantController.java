@@ -42,6 +42,11 @@ public class AdminAfterSaleAssistantController {
         return ApiResponse.success(orderClient.updateSettings(adminId, request));
     }
 
+    @GetMapping("/auto/status")
+    public ApiResponse<AfterSaleAutoStatusResponse> autoStatus(@RequestHeader("X-User-Id") Long adminId) {
+        return ApiResponse.success(agentClient.autoStatus(adminId));
+    }
+
     @PostMapping("/{afterSaleId}/review")
     public ApiResponse<AfterSaleReviewView> review(
             @PathVariable Long afterSaleId,

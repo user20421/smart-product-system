@@ -25,4 +25,17 @@ public interface AfterSaleReviewAuditMapper extends BaseMapper<AfterSaleReviewAu
             LIMIT #{limit}
             """)
     List<Long> findPendingAutomatic(@Param("limit") int limit, @Param("mode") String mode);
+
+    @Select("""
+            SELECT latest.status AS status, COUNT(*) AS count
+            FROM after_sale_review_audit latest
+            JOIN (
+                SELECT review_id, MAX(id) AS id
+                FROM after_sale_review_audit
+                WHERE created_at >= CURRENT_DATE AND mode IN ('PREVIEW', 'ALL_AUTO')
+                GROUP BY review_id
+            ) grouped ON grouped.id = latest.id
+            GROUP BY latest.status
+            """)
+    List<AfterSaleReviewStatusCount> findAutomaticDailyStatusCounts();
 }

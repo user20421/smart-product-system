@@ -43,6 +43,7 @@ AI 扩展服务提供会员对话与受控加购、智能售后管理入口及 J
 | --- | --- |
 | `GET /api/admin/after-sales/assistant/settings` | 查询助手配置 |
 | `PUT /api/admin/after-sales/assistant/settings` | 修改模式、金额上限、售后期限和自动拒绝开关 |
+| `GET /api/admin/after-sales/assistant/auto/status` | 查看后台运行、今日结果、任务额度和模型 Token 用量 |
 | `POST /api/admin/after-sales/assistant/{afterSaleId}/review` | 发起智能预审 |
 | `GET /api/admin/after-sales/assistant/reviews/{reviewId}` | 查询或只读复核审核结果 |
 | `POST /api/admin/after-sales/assistant/reviews/{reviewId}/confirm?decision=APPROVE\|REJECT` | 管理员确认同意或拒绝 |
@@ -51,7 +52,7 @@ AI 扩展服务提供会员对话与受控加购、智能售后管理入口及 J
 
 `AgentAfterSaleClient` 通过 Nacos 服务名 `agent-service` 调用 Python。管理员原始 token 不下传，Gateway 验证身份后由本服务传递 `X-Admin-Id`；Python 和内部业务接口同时校验 `X-Internal-Token`。
 
-`AfterSaleAssistantTools` 使用 `@McpTool` 发布七个工具：读取审核上下文、读取助手配置、领取有限批量的自动待审资料、执行审批、读取执行结果、追加审核审计和读取审计时间线。自动待审查询按当前模式排除重复任务；切换为全量审核时可复用仍有效的预审结果，无需再次调用模型。写工具要求审核 ID、售后 ID、预期版本和明确决定；模型不能直接调用数据库，也不能绕过 Java 策略。
+`AfterSaleAssistantTools` 使用 `@McpTool` 发布八个工具：读取审核上下文、读取助手配置、领取有限批量的自动待审资料、读取自动处理统计、执行审批、读取执行结果、追加审核审计和读取审计时间线。自动待审查询按当前模式排除重复任务；切换为全量审核时可复用仍有效的预审结果，无需再次调用模型。写工具要求审核 ID、售后 ID、预期版本和明确决定；模型不能直接调用数据库，也不能绕过 Java 策略。
 
 智能售后要求 `MCP_SERVER_ENABLED=true`。本地实验启动方式：
 

@@ -28,6 +28,9 @@ public interface AgentAfterSaleClient {
     @PostMapping("/reviews/{reviewId}/cancel")
     AfterSaleReviewView cancel(@PathVariable String reviewId, @RequestHeader("X-Admin-Id") Long adminId);
 
+    @GetMapping("/auto/status")
+    AfterSaleAutoStatusResponse autoStatus(@RequestHeader("X-Admin-Id") Long adminId);
+
     @GetMapping("/reviews/{reviewId}/audit")
     List<AfterSaleReviewAuditResponse> audit(
             @PathVariable String reviewId,

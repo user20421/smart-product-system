@@ -141,6 +141,22 @@ public class AfterSaleAssistantService {
     }
 
     @Transactional(readOnly = true)
+    public AfterSaleAutomaticStatisticsResponse automaticStatistics() {
+        AssistantMode mode = requiredSetting().getMode();
+        long pending = afterSaleMapper.selectCount(Wrappers.lambdaQuery(AfterSaleEntity.class)
+                .eq(AfterSaleEntity::getStatus, AfterSaleStatus.PENDING));
+        Map<String, Long> counts = auditService.automaticDailyStatusCounts().stream()
+                .collect(Collectors.toMap(item -> item.status(), item -> item.count()));
+        long total = counts.values().stream().mapToLong(Long::longValue).sum();
+        long failed = counts.getOrDefault("FAILED", 0L) + counts.getOrDefault("UNKNOWN", 0L)
+                + counts.getOrDefault("EXPIRED", 0L);
+        return new AfterSaleAutomaticStatisticsResponse(
+                mode.getCode(), pending, total, counts.getOrDefault("SUCCEEDED", 0L),
+                counts.getOrDefault("WAITING_ADMIN", 0L), failed
+        );
+    }
+
+    @Transactional(readOnly = true)
     public List<Long> pendingAutomatic(int limit, AssistantMode mode) {
         if (limit < 1 || limit > 20) {
             throw new IllegalArgumentException("自动任务批量大小必须在 1 到 20 之间");

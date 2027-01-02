@@ -29,6 +29,7 @@ class AfterSaleAssistantToolsTest {
         tools.getAfterSaleReviewContext(2L);
         tools.getAfterSaleAssistantSettings();
         tools.getAfterSaleAutomaticPending(2, "ALL_AUTO");
+        tools.getAfterSaleAutomaticStatistics();
         tools.executeAfterSaleReview("R1", 2L, 0, "APPROVE", false);
         tools.getAfterSaleReviewResult(2L);
         tools.recordAfterSaleReview(1L, new ObjectMapper().writeValueAsString(audit));
@@ -37,6 +38,7 @@ class AfterSaleAssistantToolsTest {
         verify(orderClient).context(2L);
         verify(orderClient).settings();
         verify(orderClient).pendingAutomatic(2, "ALL_AUTO");
+        verify(orderClient).automaticStatistics();
         verify(orderClient).execute(execution);
         verify(orderClient).result(2L);
         verify(orderClient).recordAudit(1L, audit);

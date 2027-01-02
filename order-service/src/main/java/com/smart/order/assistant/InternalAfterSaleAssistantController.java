@@ -33,6 +33,11 @@ public class InternalAfterSaleAssistantController {
         return assistantService.settings();
     }
 
+    @GetMapping("/automatic-statistics")
+    public AfterSaleAutomaticStatisticsResponse automaticStatistics() {
+        return assistantService.automaticStatistics();
+    }
+
     @GetMapping("/pending-automatic")
     public List<Long> pendingAutomatic(@RequestParam(defaultValue = "2") int limit, @RequestParam AssistantMode mode) {
         return assistantService.pendingAutomatic(limit, mode);

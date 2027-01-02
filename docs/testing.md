@@ -71,6 +71,8 @@ conda run --no-capture-output -n smart-product-python python scripts/after_sale_
 
 中断恢复验收应在执行结果未知时重启 Python，确认只读复核不重复审批；已有 `APPROVED` 售后由订单服务现有恢复任务完成退款与库存回补。模型故障、评审三轮不通过、重复确认和取消另有确定性场景验证。
 
+后台完整链路验收执行 `... after_sale_assistant_smoke.py scheduler-offline`：模型使用固定离线结果，但申请资料、Java 待审查询、MCP、Redis 状态、统计与清理均真实执行，不消耗模型 Token。模型用量采集通过伪响应回调、真实 Redis 读写和一次真实模型审核验证，状态接口能返回实际输入/输出 Token。
+
 ## 前端验证
 
 在 `../smart-product-ui` 执行：
@@ -163,7 +165,7 @@ python deploy/load/load_test.py cleanup
 ### 已完成验收
 
 - 后端共享环境和 Testcontainers 隔离环境的完整 `clean verify` 均通过。
-- 前端 36 项浏览器测试通过，其中智能售后 7 项；Java 契约测试覆盖 `rules` 字段，浏览器测试覆盖四种模式、中文规则、辅助映射缺失时的安全渲染。
+- 前端 37 项浏览器测试通过，其中智能售后 8 项；Java 契约测试覆盖 `rules` 字段，浏览器测试覆盖四种模式、中文规则、运行状态、模型用量和辅助映射缺失时的安全渲染。
 - Redis、RabbitMQ、Elasticsearch 和 MySQL 故障专项完成，覆盖恢复、补偿和业务对账。
 - 商品全量重建 12030 个事件通过，最终开发数据对账为 12000 个商品、20000 笔订单和 52668 条库存流水，无孤儿记录、负库存或库存不匹配。
 - 智能售后已实测预审后管理员同意、自动通过、明确违规自动拒绝、高额与证据不足转人工、停用模式不调用模型；退款、库存回补和审计均完成真实对账。

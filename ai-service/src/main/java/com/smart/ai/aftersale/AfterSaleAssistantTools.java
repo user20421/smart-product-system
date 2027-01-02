@@ -40,6 +40,12 @@ public class AfterSaleAssistantTools {
         return new AfterSalePendingListResponse(orderClient.pendingAutomatic(limit, mode));
     }
 
+    @McpTool(description = "Read automatic after-sale daily counts and pending total", generateOutputSchema = true,
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, openWorldHint = false))
+    public AfterSaleAutomaticStatisticsResponse getAfterSaleAutomaticStatistics() {
+        return orderClient.automaticStatistics();
+    }
+
     @McpTool(description = "Approve or reject an after-sale with review ID and expected version", generateOutputSchema = true,
             annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = true, openWorldHint = false))
     public AfterSaleReviewResult executeAfterSaleReview(

@@ -20,6 +20,9 @@ public interface OrderAssistantClient {
     @GetMapping("/settings")
     AfterSaleAssistantSettingResponse settings();
 
+    @GetMapping("/automatic-statistics")
+    AfterSaleAutomaticStatisticsResponse automaticStatistics();
+
     @GetMapping("/pending-automatic")
     List<Long> pendingAutomatic(@RequestParam int limit, @RequestParam String mode);
 
