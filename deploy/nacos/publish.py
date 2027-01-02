@@ -36,6 +36,45 @@ def publish(server, namespace, group, data_id, content, content_type, auth_field
     print(f'已发布 {group} / {data_id}')
 
 
+def nacos_auth_fields(console, username, password):
+    if not username or not password:
+        return {}
+    request = urllib.request.Request(
+        console + '/v3/auth/user/login',
+        data=urllib.parse.urlencode({'username': username, 'password': password}).encode('utf-8'),
+        headers={'Content-Type': 'application/x-www-form-urlencoded'},
+        method='POST',
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        body = json.load(response)
+    if not body.get('accessToken'):
+        raise RuntimeError('Nacos 登录未返回访问令牌')
+    return {'accessToken': body['accessToken']}
+
+
+def ensure_namespace(console, namespace, auth_fields):
+    query = urllib.parse.urlencode(auth_fields)
+    with urllib.request.urlopen(console + '/v2/console/namespace/list?' + query, timeout=10) as response:
+        namespaces = json.load(response).get('data', [])
+    if any(item.get('namespace') == namespace for item in namespaces):
+        return
+    fields = {'namespaceId': namespace, 'namespaceName': namespace, 'namespaceDesc': 'Smart Product', **auth_fields}
+    request = urllib.request.Request(
+        console + '/v2/console/namespace?' + urllib.parse.urlencode(fields),
+        data=b'',
+        method='POST',
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        result = response.read().decode('utf-8').strip()
+    try:
+        created = json.loads(result).get('data') is True
+    except json.JSONDecodeError:
+        created = result.lower() == 'true'
+    if not created:
+        raise RuntimeError(f'创建 Nacos 命名空间失败：{namespace}')
+    print(f'已创建命名空间 {namespace}')
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description='发布 Smart Product 非敏感 Nacos 配置')
@@ -49,9 +88,10 @@ def main():
         server = 'http://' + server
     username = os.environ.get('NACOS_USERNAME')
     password = os.environ.get('NACOS_PASSWORD')
-    auth_fields = {}
-    if username and password:
-        auth_fields = {'username': username, 'password': password}
+    console = os.environ.get('NACOS_CONSOLE_URL', 'http://127.0.0.1:18080').rstrip('/')
+    auth_fields = nacos_auth_fields(console, username, password)
+    if args.profile == 'prod':
+        ensure_namespace(console, namespace, auth_fields)
 
     config_dir = ROOT / 'deploy' / 'nacos' / 'config' / args.profile
     for path in sorted(config_dir.glob('*.yaml')):

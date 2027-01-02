@@ -16,6 +16,7 @@
 - 登录成功后签发 JWT，并保存可撤销的服务端会话；退出登录会删除会话。
 - `user-service` 与 `gateway` 必须共用相同的 `JWT_SECRET`。
 - 密码使用 Spring Security Crypto 处理，生产凭证通过环境变量注入。
+- 生产启用 `ADMIN_BOOTSTRAP_ENABLED=true` 时，`AdminBootstrapRunner` 仅在空用户表中创建管理员、角色、权限和关联关系；使用 `ADMIN_BOOTSTRAP_USERNAME` 与 `ADMIN_BOOTSTRAP_PASSWORD`，重复启动不会覆盖现有账号。密码至少 12 字节，BCrypt 最多接受 72 个 UTF-8 字节，弱密码会阻止启动。
 
 ## 接口分组
 
@@ -49,6 +50,7 @@ Flyway 迁移位于 `src/main/resources/db/migration`，核心表包括：
 - `MYSQL_HOST`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`
 - `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`
 - `JWT_SECRET`
+- `ADMIN_BOOTSTRAP_ENABLED`、`ADMIN_BOOTSTRAP_USERNAME`、`ADMIN_BOOTSTRAP_PASSWORD`
 - `NACOS_SERVER_ADDR`、`NACOS_NAMESPACE`、`NACOS_USERNAME`、`NACOS_PASSWORD`
 - `SERVER_ADDRESS`、`SERVER_PORT`
 

@@ -77,7 +77,7 @@ MCP 使用 WebMvc SSE，入口为 `/mcp/sse` 和 `/mcp/message`。`com.smart.ai.
 - `OPENAI_BASE_URL`、`OPENAI_MODEL`，默认模型为阿里云百炼 `qwen4-max`
 - `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`
 - `AI_CHAT_KEY_PREFIX`
-- `INTERNAL_SERVICE_TOKEN`
+- `INTERNAL_SERVICE_TOKEN`，生产 Profile 显式绑定到 `security.internal.token`，必须与订单服务和 Python 保持一致
 - `MCP_SERVER_ENABLED`
 - `NACOS_SERVER_ADDR`、`NACOS_NAMESPACE`、`NACOS_USERNAME`、`NACOS_PASSWORD`
 

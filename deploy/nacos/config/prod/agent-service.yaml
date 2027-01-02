@@ -1,0 +1,11 @@
+openai_model: qwen4-max
+openai_base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+mcp_tool_timeout_seconds: 20
+mcp_after_sale_write_timeout_seconds: 30
+after_sale_review_ttl_seconds: 1800
+after_sale_execution_timeout_seconds: 30
+after_sale_auto_scheduler_enabled: true
+after_sale_auto_admin_id: 1
+after_sale_auto_interval_seconds: 30
+after_sale_auto_batch_size: 2
+after_sale_auto_daily_limit: 100

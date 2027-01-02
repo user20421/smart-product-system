@@ -17,3 +17,7 @@ spring:
     redis:
       host: ${REDIS_HOST}
       password: ${REDIS_PASSWORD}
+
+security:
+  internal:
+    token: ${INTERNAL_SERVICE_TOKEN}

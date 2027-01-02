@@ -14,9 +14,9 @@
 | `application-local.yml` | 本地非敏感差异 |
 | `application-prod.yml` | 生产约束、日志和必须显式提供的配置 |
 | 环境变量 | 数据库、中间件地址、凭证、JWT、内部服务凭证和模型 API Key |
-| Nacos | 搜索、恢复周期、会话时长、Gateway 超时等非敏感运维配置 |
+| Nacos | 搜索、恢复周期、会话时长、Gateway 超时及 Python 模型/调度等非敏感运维配置 |
 
-`local` 使用 `optional:nacos`，允许配置中心离线启动；`prod` 开启 Nacos Config `fail-fast`，配置中心不可用时阻止服务带错误配置启动。
+`local` 使用 `optional:nacos`，允许配置中心离线启动；`prod` 开启 Nacos Config `fail-fast`，配置中心不可用时阻止服务带错误配置启动。Python 同样在启动时读取 `agent-service.yaml`：本地缺失可回退 `.env`，生产设置 `NACOS_CONFIG_REQUIRED=true`，读取失败会阻止启动。进程环境变量优先于 Nacos，Nacos 优先于本地 `.env`。当前 Python 配置在启动时固定，修改后重启实例，不默认提供动态刷新。
 
 Nacos Server 与客户端统一使用 `3.0.3`。配置模板位于 `deploy/nacos/config/local` 和 `deploy/nacos/config/prod`，两个环境使用不同命名空间。条件 Bean、搜索后端、调度配置和模型客户端等修改后需要重启对应服务；支持动态监听的配置才可实时生效。
 
@@ -60,7 +60,7 @@ OPS_APP_CHECK_MODE=container python deploy/ops/health_check.py --apps
 cp .env.example .env
 ```
 
-替换所有 `change_me`、数据库账号、JWT、内部服务凭证、Nacos 密钥和前端域名。Java 的 `OPENAI_BASE_URL` 以 `/compatible-mode` 结尾，Python 的 `AGENT_OPENAI_BASE_URL` 以 `/compatible-mode/v1` 结尾，两者不可混用。`NACOS_AUTH_TOKEN` 必须是解码后不少于 32 字节的 Base64 字符串，可执行：
+替换所有 `change_me`、数据库账号、JWT、内部服务凭证、Nacos 密钥和前端域名。设置 `ADMIN_BOOTSTRAP_PASSWORD` 为独立强密码；生产用户服务启动时仅在空用户表中创建管理员及其 RBAC 关系，已有用户时直接跳过。该密码只通过环境变量提供，不写入日志。Java 的 `OPENAI_BASE_URL` 以 `/compatible-mode` 结尾，Python 的 `AGENT_OPENAI_BASE_URL` 以 `/compatible-mode/v1` 结尾，两者不可混用。`NACOS_AUTH_TOKEN` 必须是解码后不少于 32 字节的 Base64 字符串，可执行：
 
 ```bash
 python -c "import secrets,base64;print(base64.b64encode(secrets.token_bytes(48)).decode())"
@@ -99,7 +99,7 @@ python deploy/nacos/bootstrap_auth.py
 NACOS_NAMESPACE=prod python deploy/nacos/publish.py --profile prod
 ```
 
-`configure_replica.py` 对新副本读取当前主库位点，已有复制只启动和检查。`bootstrap_auth.py` 先尝试登录，仅在需要时初始化管理员，可重复执行。`NACOS_NAMESPACE` 必须与 `.env` 一致。
+`configure_replica.py` 对新副本读取当前主库位点，已有复制只启动和检查。`bootstrap_auth.py` 先尝试登录，仅在需要时初始化管理员，可重复执行。`publish.py` 会检查并创建目标命名空间，再发布包括 `agent-service.yaml` 在内的全部配置；鉴权开启时先换取访问令牌。远程部署时通过 `NACOS_CONSOLE_URL` 指定可访问的 Nacos 3 控制台地址。`NACOS_NAMESPACE` 必须与 `.env` 一致。
 
 数据库账号脚本 `deploy/mysql/init/02-create-app-users.sh` 只在新数据卷首次初始化时自动执行。已有数据卷的凭据变更通过账号轮换流程处理，不能靠删除数据卷完成。
 
